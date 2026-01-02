@@ -84,8 +84,34 @@ type DynamicListResponse struct {
 	HasMore        bool          `json:"has_more"`
 	Offset         string        `json:"offset"`
 	UpdateBaseline string        `json:"update_baseline"`
-	UpdateNum      int           `json:"update_num"`
+	UpdateNum      IntOrString   `json:"update_num"`
 	Items          []DynamicItem `json:"items"`
+}
+
+// IntOrString 兼容 B站动态接口返回的 int 或 string
+type IntOrString int
+
+// UnmarshalJSON 支持 string/int 混合
+func (i *IntOrString) UnmarshalJSON(b []byte) error {
+	// 尝试解析为数字
+	var asInt int
+	if err := json.Unmarshal(b, &asInt); err == nil {
+		*i = IntOrString(asInt)
+		return nil
+	}
+	// 尝试解析为字符串再转 int
+	var asStr string
+	if err := json.Unmarshal(b, &asStr); err == nil {
+		if asStr == "" {
+			*i = 0
+			return nil
+		}
+		if n, err := strconv.Atoi(asStr); err == nil {
+			*i = IntOrString(n)
+			return nil
+		}
+	}
+	return fmt.Errorf("update_num: unexpected type %s", string(b))
 }
 
 // GetUserDynamics 获取用户动态列表
