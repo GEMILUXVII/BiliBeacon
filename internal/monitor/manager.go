@@ -123,61 +123,101 @@ func (m *Manager) Stop() {
 func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 	log.Printf("正在连接直播间: UID=%d, Name=%s", monitor.UID, monitor.Name)
 
-	// 1. 获取直播间房间号
-	roomInfo, err := m.apiClient.GetRoomInfoByUID(monitor.UID)
-	if err != nil {
-		log.Printf("获取直播间信息失败 (UID=%d): %v", monitor.UID, err)
+	backoff := time.Second
+	maxBackoff := 60 * time.Second
+
+	for {
+		select {
+		case <-m.stopCh:
+			return
+		default:
+		}
+
+		// 1. 获取直播间房间号
+		roomInfo, err := m.apiClient.GetRoomInfoByUID(monitor.UID)
+		if err != nil {
+			log.Printf("获取直播间信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, backoff)
+			time.Sleep(backoff)
+			if backoff < maxBackoff {
+				backoff *= 2
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+			}
+			continue
+		}
+		monitor.RoomID = roomInfo.RoomID
+		monitor.isLive = roomInfo.LiveStatus == 1
+
+		log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%d", monitor.UID, monitor.RoomID, roomInfo.LiveStatus)
+
+		// 2. 获取弹幕服务器配置
+		serverInfo, err := m.apiClient.GetDanmakuServer(monitor.RoomID)
+		if err != nil {
+			log.Printf("获取弹幕服务器失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, backoff)
+			time.Sleep(backoff)
+			if backoff < maxBackoff {
+				backoff *= 2
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+			}
+			continue
+		}
+
+		if len(serverInfo.HostList) == 0 {
+			log.Printf("弹幕服务器列表为空 (RoomID=%d)，%s 后重试", monitor.RoomID, backoff)
+			time.Sleep(backoff)
+			if backoff < maxBackoff {
+				backoff *= 2
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+			}
+			continue
+		}
+
+		// 3. 建立 WebSocket 连接 (带自动重连)
+		wsHost := serverInfo.HostList[0].Host
+		conn := danmaku.NewReconnectingConnection(monitor.RoomID, serverInfo.Token, wsHost, 0, nil)
+
+		// 注册事件处理器
+		conn.On(danmaku.EventDanmaku, func(event interface{}) {
+			m.handleDanmaku(monitor, event.(*danmaku.DanmakuEvent))
+		})
+		conn.On(danmaku.EventGift, func(event interface{}) {
+			m.handleGift(monitor, event.(*danmaku.GiftEvent))
+		})
+		conn.On(danmaku.EventSuperChat, func(event interface{}) {
+			m.handleSuperChat(monitor, event.(*danmaku.SuperChatEvent))
+		})
+		conn.On(danmaku.EventGuard, func(event interface{}) {
+			m.handleGuard(monitor, event.(*danmaku.GuardEvent))
+		})
+		conn.On(danmaku.EventLiveStart, func(event interface{}) {
+			m.handleLiveStart(monitor, event.(*danmaku.LiveStartEvent))
+		})
+		conn.On(danmaku.EventLiveEnd, func(event interface{}) {
+			m.handleLiveEnd(monitor, event.(*danmaku.LiveEndEvent))
+		})
+
+		// 连接 (带自动重连)
+		if err := conn.Connect(context.Background()); err != nil {
+			log.Printf("启动直播间连接失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, backoff)
+			time.Sleep(backoff)
+			if backoff < maxBackoff {
+				backoff *= 2
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+			}
+			continue
+		}
+
+		monitor.conn = conn
+		log.Printf("已启动直播间监控: UID=%d, RoomID=%d, Name=%s (带自动重连)", monitor.UID, monitor.RoomID, monitor.Name)
 		return
 	}
-	monitor.RoomID = roomInfo.RoomID
-	monitor.isLive = roomInfo.LiveStatus == 1
-
-	log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%d", monitor.UID, monitor.RoomID, roomInfo.LiveStatus)
-
-	// 2. 获取弹幕服务器配置
-	serverInfo, err := m.apiClient.GetDanmakuServer(monitor.RoomID)
-	if err != nil {
-		log.Printf("获取弹幕服务器失败 (RoomID=%d): %v", monitor.RoomID, err)
-		return
-	}
-
-	if len(serverInfo.HostList) == 0 {
-		log.Printf("弹幕服务器列表为空 (RoomID=%d)", monitor.RoomID)
-		return
-	}
-
-	// 3. 建立 WebSocket 连接 (带自动重连)
-	wsHost := serverInfo.HostList[0].Host
-	conn := danmaku.NewReconnectingConnection(monitor.RoomID, serverInfo.Token, wsHost, 0, nil)
-
-	// 注册事件处理器
-	conn.On(danmaku.EventDanmaku, func(event interface{}) {
-		m.handleDanmaku(monitor, event.(*danmaku.DanmakuEvent))
-	})
-	conn.On(danmaku.EventGift, func(event interface{}) {
-		m.handleGift(monitor, event.(*danmaku.GiftEvent))
-	})
-	conn.On(danmaku.EventSuperChat, func(event interface{}) {
-		m.handleSuperChat(monitor, event.(*danmaku.SuperChatEvent))
-	})
-	conn.On(danmaku.EventGuard, func(event interface{}) {
-		m.handleGuard(monitor, event.(*danmaku.GuardEvent))
-	})
-	conn.On(danmaku.EventLiveStart, func(event interface{}) {
-		m.handleLiveStart(monitor, event.(*danmaku.LiveStartEvent))
-	})
-	conn.On(danmaku.EventLiveEnd, func(event interface{}) {
-		m.handleLiveEnd(monitor, event.(*danmaku.LiveEndEvent))
-	})
-
-	// 连接 (带自动重连)
-	if err := conn.Connect(context.Background()); err != nil {
-		log.Printf("启动直播间连接失败 (RoomID=%d): %v", monitor.RoomID, err)
-		return
-	}
-
-	monitor.conn = conn
-	log.Printf("已启动直播间监控: UID=%d, RoomID=%d, Name=%s (带自动重连)", monitor.UID, monitor.RoomID, monitor.Name)
 }
 
 // handleDanmaku 处理弹幕事件

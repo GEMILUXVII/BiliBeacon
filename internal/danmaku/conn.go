@@ -53,8 +53,9 @@ func (c *Connection) emit(eventType EventType, event interface{}) {
 	handlers := c.handlers[eventType]
 	c.mu.RUnlock()
 
+	// 同步逐个调用，避免高并发弹幕导致无限 goroutine 占满内存
 	for _, handler := range handlers {
-		go handler(event)
+		handler(event)
 	}
 }
 

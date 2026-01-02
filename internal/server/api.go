@@ -22,6 +22,8 @@ type Server struct {
 	handlers APIHandlers
 }
 
+const maxBodySize = 1 << 20 // 1MB，限制请求体大小
+
 // APIHandlers API 处理器接口
 type APIHandlers interface {
 	GetStatus() *StatusResponse
@@ -191,8 +193,7 @@ func (s *Server) handleAddRoom(w http.ResponseWriter, r *http.Request) {
 		Features *config.FeatureConfig `json:"features"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.jsonError(w, http.StatusBadRequest, "Invalid request body")
+	if ok := s.decodeJSON(w, r, &req); !ok {
 		return
 	}
 
@@ -242,7 +243,7 @@ func (s *Server) handleRemoveRoom(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			UID int64 `json:"uid"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err == nil && req.UID > 0 {
+		if ok := s.decodeJSON(w, r, &req); ok && req.UID > 0 {
 			uidStr = strconv.FormatInt(req.UID, 10)
 		}
 	}
@@ -267,6 +268,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write([]byte("OK")); err != nil {
 		log.Printf("health write failed: %v", err)
 	}
+}
+
+// decodeJSON 对请求体做大小限制并禁止未知字段
+func (s *Server) decodeJSON(w http.ResponseWriter, r *http.Request, dst interface{}) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		s.jsonError(w, http.StatusBadRequest, "Invalid request body")
+		return false
+	}
+	return true
 }
 
 // jsonSuccess 发送成功响应
