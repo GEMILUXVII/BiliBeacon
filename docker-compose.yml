@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  # Valkey (Redis 开源替代)
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: bililive-valkey
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    command: valkey-server --appendonly yes
+    restart: unless-stopped
+
+  # 可选: Valkey 管理界面
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: bililive-redis-commander
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:valkey:6379
+    depends_on:
+      - valkey
+    restart: unless-stopped
+
+volumes:
+  valkey_data:
