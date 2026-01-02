@@ -52,11 +52,12 @@ var DefaultTheme = &Theme{
 
 // Canvas 画布
 type Canvas struct {
-	ctx    *gg.Context
-	width  int
-	height int
-	theme  *Theme
-	font   *truetype.Font
+	ctx       *gg.Context
+	width     int
+	height    int
+	theme     *Theme
+	font      *truetype.Font
+	fontFaces map[float64]font.Face // 缓存字体 Face
 }
 
 // NewCanvas 创建画布
@@ -68,10 +69,11 @@ func NewCanvas(width, height int, theme *Theme) *Canvas {
 	ctx := gg.NewContext(width, height)
 
 	return &Canvas{
-		ctx:    ctx,
-		width:  width,
-		height: height,
-		theme:  theme,
+		ctx:       ctx,
+		width:     width,
+		height:    height,
+		theme:     theme,
+		fontFaces: make(map[float64]font.Face),
 	}
 }
 
@@ -103,12 +105,22 @@ func (c *Canvas) LoadFontFromReader(r io.Reader) error {
 	return nil
 }
 
-// SetFontSize 设置字体大小
+// SetFontSize 设置字体大小 (使用缓存)
 func (c *Canvas) SetFontSize(size float64) {
-	if c.font != nil {
-		face := truetype.NewFace(c.font, &truetype.Options{Size: size})
-		c.ctx.SetFontFace(face)
+	if c.font == nil {
+		return
 	}
+
+	// 检查缓存
+	if face, ok := c.fontFaces[size]; ok {
+		c.ctx.SetFontFace(face)
+		return
+	}
+
+	// 创建新的字体 Face 并缓存
+	face := truetype.NewFace(c.font, &truetype.Options{Size: size})
+	c.fontFaces[size] = face
+	c.ctx.SetFontFace(face)
 }
 
 // DrawGradientBackground 绘制渐变背景

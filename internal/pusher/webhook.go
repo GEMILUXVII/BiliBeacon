@@ -2,7 +2,10 @@ package pusher
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -52,6 +55,13 @@ func (p *WebhookPusher) SetHeader(key, value string) {
 	p.headers[key] = value
 }
 
+// computeHMAC 计算 HMAC-SHA256 签名
+func (p *WebhookPusher) computeHMAC(body []byte) string {
+	h := hmac.New(sha256.New, []byte(p.secret))
+	h.Write(body)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // SendEvent 发送事件
 func (p *WebhookPusher) SendEvent(event string, data interface{}) error {
 	payload := WebhookPayload{
@@ -75,9 +85,10 @@ func (p *WebhookPusher) SendEvent(event string, data interface{}) error {
 		req.Header.Set(k, v)
 	}
 
-	// 添加签名 (如果有 secret)
+	// 添加 HMAC 签名 (如果有 secret)
 	if p.secret != "" {
-		req.Header.Set("X-Webhook-Secret", p.secret)
+		signature := p.computeHMAC(body)
+		req.Header.Set("X-Webhook-Signature", "sha256="+signature)
 	}
 
 	resp, err := p.client.Do(req)
