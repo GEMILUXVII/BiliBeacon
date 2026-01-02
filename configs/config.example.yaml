@@ -1,0 +1,85 @@
+# BiliLive Go 配置文件示例
+
+# B站账号配置 (用于获取更完整的数据)
+account:
+  sessdata: "your_sessdata_here"
+  bili_jct: "your_bili_jct_here"
+  buvid3: "your_buvid3_here"
+
+# 检测配置
+check:
+  # 动态检测间隔(秒)，推荐 30-60
+  dynamic_interval: 30
+  # 直播状态备用检测间隔(秒)，主要通过 WebSocket 实时推送
+  live_interval: 60
+  # HTTP 请求超时时间(秒)
+  timeout: 10
+
+# 推送配置
+push:
+  # 推送类型: onebot, webhook
+  type: "onebot"
+  
+  # OneBot v11 协议配置 (支持 go-cqhttp, Lagrange.OneBot 等)
+  onebot:
+    http_endpoint: "http://127.0.0.1:5700"
+    ws_endpoint: ""  # 可选，用于接收事件
+    access_token: ""
+  
+  # Webhook 配置 (备选)
+  webhook:
+    url: ""
+    headers: {}
+
+# 图片配置
+image:
+  # 图片宽度 (像素)
+  width: 1000
+  # 默认主题色 (HEX 格式，支持渐变色用分号分隔)
+  theme_color: "#d3edfa"
+  # 字体路径 (留空使用内置字体)
+  font_path: ""
+  # 是否启用词云
+  enable_wordcloud: true
+
+# 存储配置
+storage:
+  # 存储类型: sqlite (零依赖), redis (高性能)
+  type: "sqlite"
+  # SQLite 数据库路径
+  sqlite_path: "data/bililive.db"
+  # Redis 配置 (当 type 为 redis 时使用)
+  redis:
+    addr: "127.0.0.1:6379"
+    password: ""
+    db: 0
+
+# 订阅列表
+subscriptions:
+  # 示例订阅配置
+  - uid: 487550002
+    name: "某主播"
+    targets:
+      - type: "group"
+        id: 123456789
+    features:
+      live_start: true
+      live_end: true
+      live_report: true
+      dynamic: true
+      at_all: false
+  
+  # 可添加更多订阅...
+  # - uid: 另一个UID
+  #   name: "另一个主播"
+  #   targets:
+  #     - type: "group"
+  #       id: 987654321
+  #     - type: "private"
+  #       id: 111222333
+  #   features:
+  #     live_start: true
+  #     live_end: true
+  #     live_report: false
+  #     dynamic: true
+  #     at_all: false
