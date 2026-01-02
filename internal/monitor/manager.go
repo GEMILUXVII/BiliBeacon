@@ -341,23 +341,71 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 	hours := int(duration.Hours())
 	minutes := int(duration.Minutes()) % 60
 
-	text := fmt.Sprintf("📊 %s 直播总结\n\n"+
-		"⏱️ 时长: %d小时%d分钟\n"+
-		"💬 弹幕数: %d\n"+
-		"🎁 礼物价值: %.2f元\n"+
-		"💎 SC数: %d (%.2f元)\n"+
-		"🚢 大航海: 总督%d 提督%d 舰长%d",
-		monitor.Name,
-		hours, minutes,
-		stats.DanmakuCount,
-		stats.GiftValue,
-		stats.SCCount, stats.SCValue,
-		stats.GuardCount[1], stats.GuardCount[2], stats.GuardCount[3])
+	// 生成词云
+	var wordCloudImg []byte
+	if len(stats.DanmakuTexts) > 0 && m.cfg.Image.EnableWordCloud {
+		var err error
+		wordCloudImg, err = draw.GenerateWordCloudFromTexts(stats.DanmakuTexts, nil)
+		if err != nil {
+			log.Printf("生成词云失败: %v", err)
+		}
+	}
 
+	// 获取用户信息用于头像
+	var faceURL string
+	if userInfo, err := m.apiClient.GetUserInfo(monitor.UID); err == nil {
+		faceURL = userInfo.Face
+	}
+
+	// 构建排行榜
+	danmakuRank := draw.BuildRankFromMap(stats.DanmakuUsers, nil, 5)
+
+	// 尝试生成图片报告
+	reportData := &draw.LiveReportData{
+		UID:          monitor.UID,
+		Name:         monitor.Name,
+		FaceURL:      faceURL,
+		RoomID:       monitor.RoomID,
+		StartTime:    time.Unix(stats.StartTime, 0),
+		EndTime:      time.Unix(stats.EndTime, 0),
+		DanmakuCount: stats.DanmakuCount,
+		DanmakuRank:  danmakuRank,
+		GiftValue:    stats.GiftValue,
+		SCCount:      stats.SCCount,
+		SCValue:      stats.SCValue,
+		GuardCount:   stats.GuardCount,
+		WordCloudImg: wordCloudImg,
+	}
+
+	imgBytes, err := draw.DrawLiveReport(reportData, nil)
+	if err != nil {
+		log.Printf("绘制直播报告失败: %v, 使用文本回退", err)
+		// 回退到文本报告
+		text := fmt.Sprintf("📊 %s 直播总结\n\n"+
+			"⏱️ 时长: %d小时%d分钟\n"+
+			"💬 弹幕数: %d\n"+
+			"🎁 礼物价值: %.2f元\n"+
+			"💎 SC数: %d (%.2f元)\n"+
+			"🚢 大航海: 总督%d 提督%d 舰长%d",
+			monitor.Name,
+			hours, minutes,
+			stats.DanmakuCount,
+			stats.GiftValue,
+			stats.SCCount, stats.SCValue,
+			stats.GuardCount[1], stats.GuardCount[2], stats.GuardCount[3])
+
+		for _, target := range monitor.Targets {
+			t := pusher.Target{Type: target.Type, ID: target.ID}
+			m.pusher.SendText(t, text)
+		}
+		return
+	}
+
+	// 发送图片报告
 	for _, target := range monitor.Targets {
 		t := pusher.Target{Type: target.Type, ID: target.ID}
-		if err := m.pusher.SendText(t, text); err != nil {
-			log.Printf("发送直播报告失败: %v", err)
+		if err := m.pusher.SendImage(t, imgBytes); err != nil {
+			log.Printf("发送直播报告图片失败: %v", err)
 		}
 	}
 }
