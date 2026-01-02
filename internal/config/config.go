@@ -18,8 +18,18 @@ type Config struct {
 	Image ImageConfig `yaml:"image"`
 	// 存储配置
 	Storage StorageConfig `yaml:"storage"`
+	// HTTP 服务器配置
+	Server ServerConfig `yaml:"server"`
 	// 订阅列表
 	Subscriptions []Subscription `yaml:"subscriptions"`
+}
+
+// ServerConfig HTTP 服务器配置
+type ServerConfig struct {
+	// 是否启用
+	Enable bool `yaml:"enable"`
+	// 监听端口
+	Port int `yaml:"port"`
 }
 
 // AccountConfig B站账号配置
