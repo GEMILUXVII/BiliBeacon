@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,13 +18,16 @@ import (
 
 // Manager 监控管理器
 type Manager struct {
-	cfg       *config.Config
-	apiClient *api.Client
-	pusher    pusher.Pusher
-	rooms     map[int64]*RoomMonitor // uid -> monitor
-	mu        sync.RWMutex
-	stopCh    chan struct{}
-	running   bool
+	cfg          *config.Config
+	apiClient    *api.Client
+	pusher       pusher.Pusher
+	rooms        map[int64]*RoomMonitor // uid -> monitor
+	mu           sync.RWMutex
+	stopCh       chan struct{}
+	running      bool
+	currentUID   int64
+	buvid        string
+	cookieHeader string
 }
 
 // RoomMonitor 直播间监控器
@@ -57,16 +61,28 @@ type LiveStats struct {
 // NewManager 创建监控管理器
 func NewManager(cfg *config.Config, apiClient *api.Client, p pusher.Pusher) *Manager {
 	return &Manager{
-		cfg:       cfg,
-		apiClient: apiClient,
-		pusher:    p,
-		rooms:     make(map[int64]*RoomMonitor),
-		stopCh:    make(chan struct{}),
+		cfg:          cfg,
+		apiClient:    apiClient,
+		pusher:       p,
+		rooms:        make(map[int64]*RoomMonitor),
+		stopCh:       make(chan struct{}),
+		buvid:        cfg.Account.Buvid3,
+		cookieHeader: buildCookieHeader(cfg.Account),
 	}
 }
 
 // Start 启动监控
 func (m *Manager) Start() error {
+	if m.currentUID == 0 {
+		if uid, err := m.apiClient.GetSelfUID(); err != nil {
+			log.Printf("获取当前登录UID失败，将以匿名身份连接弹幕: %v", err)
+		} else {
+			m.mu.Lock()
+			m.currentUID = uid
+			m.mu.Unlock()
+		}
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -166,7 +182,7 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			return 0, "", "", 0, fmt.Errorf("弹幕服务器列表为空 (RoomID=%d)", monitor.RoomID)
 		}
 		picked := serverInfo.HostList[randSrc.Intn(len(serverInfo.HostList))].Host
-		return monitor.RoomID, serverInfo.Token, picked, monitor.UID, nil
+		return monitor.RoomID, serverInfo.Token, picked, m.currentUID, nil
 	}
 
 	for {
@@ -178,7 +194,7 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		default:
 		}
 
-		roomID, token, wsHost, uid, err := refreshConn()
+		roomID, token, wsHost, _, err := refreshConn()
 		if err != nil {
 			jitter := jitterDuration(backoff, randSrc)
 			log.Printf("获取直播间连接信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, jitter)
@@ -206,7 +222,7 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%v, 弹幕服务器=%s", monitor.UID, roomIDSnapshot, isLiveSnapshot, wsHost)
 
 		// 建立 WebSocket 连接 (带自动重连，重连前刷新 token/host)
-		conn := danmaku.NewReconnectingConnection(roomID, token, wsHost, uid, nil)
+		conn := danmaku.NewReconnectingConnection(roomID, token, wsHost, m.currentUID, m.buvid, m.cookieHeader, nil)
 		conn.SetRefreshFunc(refreshConn)
 
 		// 注册事件处理器
@@ -604,4 +620,21 @@ func (m *Manager) RemoveRoom(uid int64) error {
 	delete(m.rooms, uid)
 
 	return nil
+}
+
+func buildCookieHeader(acc config.AccountConfig) string {
+	var parts []string
+	if acc.SESSDATA != "" {
+		parts = append(parts, "SESSDATA="+acc.SESSDATA)
+	}
+	if acc.BiliJct != "" {
+		parts = append(parts, "bili_jct="+acc.BiliJct)
+	}
+	if acc.Buvid3 != "" {
+		parts = append(parts, "buvid3="+acc.Buvid3)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "; ")
 }

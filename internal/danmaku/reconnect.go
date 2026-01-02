@@ -25,11 +25,13 @@ var DefaultReconnectConfig = &ReconnectConfig{
 
 // ReconnectingConnection 带自动重连的连接
 type ReconnectingConnection struct {
-	RoomID int64
-	Token  string
-	WSHost string
-	UID    int64
-	Config *ReconnectConfig
+	RoomID       int64
+	Token        string
+	WSHost       string
+	UID          int64
+	Buvid        string
+	CookieHeader string
+	Config       *ReconnectConfig
 
 	refreshFn func() (int64, string, string, int64, error)
 
@@ -42,19 +44,21 @@ type ReconnectingConnection struct {
 }
 
 // NewReconnectingConnection 创建带重连的连接
-func NewReconnectingConnection(roomID int64, token, wsHost string, uid int64, config *ReconnectConfig) *ReconnectingConnection {
+func NewReconnectingConnection(roomID int64, token, wsHost string, uid int64, buvid string, cookieHeader string, config *ReconnectConfig) *ReconnectingConnection {
 	if config == nil {
 		config = DefaultReconnectConfig
 	}
 	return &ReconnectingConnection{
-		RoomID:   roomID,
-		Token:    token,
-		WSHost:   wsHost,
-		UID:      uid,
-		Config:   config,
-		handlers: make(map[EventType][]EventHandler),
-		stopCh:   make(chan struct{}),
-		doneCh:   make(chan struct{}),
+		RoomID:       roomID,
+		Token:        token,
+		WSHost:       wsHost,
+		UID:          uid,
+		Buvid:        buvid,
+		CookieHeader: cookieHeader,
+		Config:       config,
+		handlers:     make(map[EventType][]EventHandler),
+		stopCh:       make(chan struct{}),
+		doneCh:       make(chan struct{}),
 	}
 }
 
@@ -142,7 +146,7 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 		}
 
 		// 创建新连接
-		conn := NewConnection(rc.RoomID, rc.Token, rc.WSHost, rc.UID)
+		conn := NewConnection(rc.RoomID, rc.Token, rc.WSHost, rc.UID, rc.Buvid, rc.CookieHeader)
 
 		// 注册事件处理器
 		rc.mu.RLock()

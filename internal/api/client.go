@@ -243,3 +243,25 @@ func getWbiKeyFilename(urlStr string) string {
 func (c *Client) HasCredential() bool {
 	return c.sessdata != ""
 }
+
+// GetSelfUID 获取当前登录用户的 UID (均未登录则返回 0)
+func (c *Client) GetSelfUID() (int64, error) {
+	if !c.HasCredential() {
+		return 0, nil
+	}
+
+	url := APIBaseURL + "/x/web-interface/nav"
+	resp, err := c.Get(url, nil)
+	if err != nil {
+		return 0, err
+	}
+
+	var result struct {
+		Mid int64 `json:"mid"`
+	}
+	if err := json.Unmarshal(resp.Data, &result); err != nil {
+		return 0, fmt.Errorf("解析用户信息失败: %w", err)
+	}
+
+	return result.Mid, nil
+}

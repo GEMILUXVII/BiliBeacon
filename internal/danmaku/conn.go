@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"sync"
 	"time"
 
@@ -18,6 +19,9 @@ type Connection struct {
 	Token  string
 	WSHost string
 	UID    int64
+	Buvid  string
+
+	CookieHeader string
 
 	conn     *websocket.Conn
 	handlers map[EventType][]EventHandler
@@ -37,16 +41,18 @@ type eventMessage struct {
 }
 
 // NewConnection 创建新连接
-func NewConnection(roomID int64, token string, wsHost string, uid int64) *Connection {
+func NewConnection(roomID int64, token string, wsHost string, uid int64, buvid string, cookieHeader string) *Connection {
 	return &Connection{
-		RoomID:   roomID,
-		Token:    token,
-		WSHost:   wsHost,
-		UID:      uid,
-		handlers: make(map[EventType][]EventHandler),
-		stopCh:   make(chan struct{}),
-		doneCh:   make(chan struct{}),
-		eventCh:  make(chan eventMessage, 1024),
+		RoomID:       roomID,
+		Token:        token,
+		WSHost:       wsHost,
+		UID:          uid,
+		Buvid:        buvid,
+		CookieHeader: cookieHeader,
+		handlers:     make(map[EventType][]EventHandler),
+		stopCh:       make(chan struct{}),
+		doneCh:       make(chan struct{}),
+		eventCh:      make(chan eventMessage, 1024),
 	}
 }
 
@@ -71,19 +77,27 @@ func (c *Connection) emit(eventType EventType, event interface{}) {
 // Connect 建立连接
 func (c *Connection) Connect(ctx context.Context) error {
 	wsURL := fmt.Sprintf("wss://%s/sub", c.WSHost)
+	headers := http.Header{}
+	headers.Set("Origin", "https://www.bilibili.com")
+	headers.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	if c.CookieHeader != "" {
+		headers.Set("Cookie", c.CookieHeader)
+	} else if c.Buvid != "" {
+		headers.Set("Cookie", fmt.Sprintf("buvid3=%s", c.Buvid))
+	}
 
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 10 * time.Second,
 	}
 
-	conn, _, err := dialer.DialContext(ctx, wsURL, nil)
+	conn, _, err := dialer.DialContext(ctx, wsURL, headers)
 	if err != nil {
 		return fmt.Errorf("连接WebSocket失败: %w", err)
 	}
 	c.conn = conn
 
 	// 发送认证包
-	authPacket := EncodeAuthPacket(c.RoomID, c.UID, c.Token)
+	authPacket := EncodeAuthPacket(c.RoomID, c.UID, c.Token, c.Buvid)
 	if err := c.conn.WriteMessage(websocket.BinaryMessage, authPacket); err != nil {
 		c.conn.Close()
 		return fmt.Errorf("发送认证包失败: %w", err)

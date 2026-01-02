@@ -49,6 +49,7 @@ type Packet struct {
 type AuthPacket struct {
 	UID      int64  `json:"uid"`
 	RoomID   int64  `json:"roomid"`
+	Buvid    string `json:"buvid,omitempty"`
 	ProtoVer int    `json:"protover"`
 	Platform string `json:"platform"`
 	Type     int    `json:"type"`
@@ -56,7 +57,7 @@ type AuthPacket struct {
 }
 
 // EncodePacket 编码数据包
-func EncodePacket(op uint32, body []byte) []byte {
+func EncodePacket(op uint32, body []byte, protocolVer uint16) []byte {
 	packetLen := uint32(HeaderLength + len(body))
 	buf := new(bytes.Buffer)
 
@@ -70,7 +71,7 @@ func EncodePacket(op uint32, body []byte) []byte {
 	if err := write(uint16(HeaderLength)); err != nil {
 		return nil
 	}
-	if err := write(uint16(ProtocolNormal)); err != nil {
+	if err := write(protocolVer); err != nil {
 		return nil
 	}
 	if err := write(op); err != nil {
@@ -87,22 +88,23 @@ func EncodePacket(op uint32, body []byte) []byte {
 }
 
 // EncodeAuthPacket 编码认证数据包
-func EncodeAuthPacket(roomID int64, uid int64, token string) []byte {
+func EncodeAuthPacket(roomID int64, uid int64, token string, buvid string) []byte {
 	auth := AuthPacket{
 		UID:      uid,
 		RoomID:   roomID,
+		Buvid:    buvid,
 		ProtoVer: 3, // 使用brotli压缩
 		Platform: "web",
 		Type:     2,
 		Key:      token,
 	}
 	body, _ := json.Marshal(auth)
-	return EncodePacket(OpAuth, body)
+	return EncodePacket(OpAuth, body, ProtocolHeartbeat)
 }
 
 // EncodeHeartbeatPacket 编码心跳数据包
 func EncodeHeartbeatPacket() []byte {
-	return EncodePacket(OpHeartbeat, []byte{})
+	return EncodePacket(OpHeartbeat, []byte{}, ProtocolHeartbeat)
 }
 
 // DecodePackets 解码数据包(可能包含多个)
