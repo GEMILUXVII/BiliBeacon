@@ -1,0 +1,196 @@
+package storage
+
+import (
+	"log"
+	"time"
+)
+
+// HybridStorage 混合存储 (Valkey 缓存 + SQLite 持久化)
+type HybridStorage struct {
+	cache   *ValkeyStorage
+	persist *SQLiteStorage
+}
+
+// HybridConfig 混合存储配置
+type HybridConfig struct {
+	// Valkey 配置
+	ValkeyAddr     string
+	ValkeyPassword string
+	ValkeyDB       int
+	// SQLite 配置
+	SQLitePath string
+}
+
+// NewHybridStorage 创建混合存储
+func NewHybridStorage(cfg *HybridConfig) (*HybridStorage, error) {
+	// 创建 SQLite 持久化存储
+	persist, err := NewSQLiteStorage(cfg.SQLitePath)
+	if err != nil {
+		return nil, err
+	}
+
+	// 创建 Valkey 缓存 (可选)
+	var cache *ValkeyStorage
+	if cfg.ValkeyAddr != "" {
+		cache, err = NewValkeyStorage(&ValkeyConfig{
+			Addr:     cfg.ValkeyAddr,
+			Password: cfg.ValkeyPassword,
+			DB:       cfg.ValkeyDB,
+		})
+		if err != nil {
+			log.Printf("警告: Valkey 连接失败，将仅使用 SQLite: %v", err)
+			cache = nil
+		} else {
+			log.Printf("已连接 Valkey: %s", cfg.ValkeyAddr)
+		}
+	}
+
+	return &HybridStorage{
+		cache:   cache,
+		persist: persist,
+	}, nil
+}
+
+// Close 关闭存储
+func (h *HybridStorage) Close() error {
+	if h.cache != nil {
+		h.cache.Close()
+	}
+	if h.persist != nil {
+		h.persist.Close()
+	}
+	return nil
+}
+
+// HasCache 是否有缓存层
+func (h *HybridStorage) HasCache() bool {
+	return h.cache != nil
+}
+
+// SQLite 返回 SQLite 存储
+func (h *HybridStorage) SQLite() *SQLiteStorage {
+	return h.persist
+}
+
+// Valkey 返回 Valkey 存储
+func (h *HybridStorage) Valkey() *ValkeyStorage {
+	return h.cache
+}
+
+// ========== 直播状态 ==========
+
+// SetLiveStatus 设置直播状态 (先缓存，后持久化)
+func (h *HybridStorage) SetLiveStatus(uid int64, status *LiveStatusCache) error {
+	// 先写缓存
+	if h.cache != nil {
+		if err := h.cache.SetLiveStatus(uid, status); err != nil {
+			log.Printf("写入 Valkey 缓存失败: %v", err)
+		}
+	}
+	return nil
+}
+
+// GetLiveStatus 获取直播状态 (优先缓存)
+func (h *HybridStorage) GetLiveStatus(uid int64) (*LiveStatusCache, error) {
+	// 优先从缓存读取
+	if h.cache != nil {
+		status, err := h.cache.GetLiveStatus(uid)
+		if err == nil && status != nil {
+			return status, nil
+		}
+	}
+	return nil, nil
+}
+
+// ========== 弹幕缓存 ==========
+
+// PushDanmaku 添加弹幕 (写入缓存)
+func (h *HybridStorage) PushDanmaku(uid int64, text string) {
+	if h.cache != nil {
+		h.cache.PushDanmaku(uid, text)
+	}
+}
+
+// GetDanmakuList 获取弹幕列表
+func (h *HybridStorage) GetDanmakuList(uid int64, limit int64) ([]string, error) {
+	if h.cache != nil {
+		return h.cache.GetDanmakuList(uid, limit)
+	}
+	return nil, nil
+}
+
+// ClearDanmakuList 清空弹幕列表
+func (h *HybridStorage) ClearDanmakuList(uid int64) {
+	if h.cache != nil {
+		h.cache.ClearDanmakuList(uid)
+	}
+}
+
+// ========== 动态ID ==========
+
+// SetLastDynamicID 设置最新动态ID
+func (h *HybridStorage) SetLastDynamicID(uid int64, dynamicID string) error {
+	// 写入缓存
+	if h.cache != nil {
+		if err := h.cache.SetLastDynamicID(uid, dynamicID); err != nil {
+			log.Printf("写入动态ID缓存失败: %v", err)
+		}
+	}
+	// 同时写入数据库 (通过 KV 存储)
+	return h.persist.SetKV("dynamic:last:"+string(rune(uid)), dynamicID)
+}
+
+// GetLastDynamicID 获取最新动态ID
+func (h *HybridStorage) GetLastDynamicID(uid int64) (string, error) {
+	// 优先缓存
+	if h.cache != nil {
+		id, err := h.cache.GetLastDynamicID(uid)
+		if err == nil && id != "" {
+			return id, nil
+		}
+	}
+	// 回退到数据库
+	return h.persist.GetKV("dynamic:last:" + string(rune(uid)))
+}
+
+// ========== 直播场次持久化 ==========
+
+// SaveLiveSession 保存直播场次 (持久化到 SQLite)
+func (h *HybridStorage) SaveLiveSession(session *LiveSession) error {
+	return h.persist.SaveLiveSession(session)
+}
+
+// GetLiveSessionsByUID 获取用户直播场次
+func (h *HybridStorage) GetLiveSessionsByUID(uid int64, limit int) ([]*LiveSession, error) {
+	return h.persist.GetLiveSessionsByUID(uid, limit)
+}
+
+// ========== 动态记录持久化 ==========
+
+// SaveDynamicRecord 保存动态记录
+func (h *HybridStorage) SaveDynamicRecord(uid int64, dynamicID, dynamicType, content string) error {
+	return h.persist.SaveDynamicRecord(uid, dynamicID, dynamicType, content)
+}
+
+// HasDynamic 检查动态是否已推送
+func (h *HybridStorage) HasDynamic(dynamicID string) (bool, error) {
+	return h.persist.HasDynamic(dynamicID)
+}
+
+// ========== 分布式锁 ==========
+
+// TryLock 尝试获取锁 (需要 Valkey)
+func (h *HybridStorage) TryLock(key string, ttl time.Duration) bool {
+	if h.cache == nil {
+		return true // 无缓存时默认获取成功
+	}
+	ok, _ := h.cache.TryLock(key, ttl)
+	return ok
+}
+
+// Unlock 释放锁
+func (h *HybridStorage) Unlock(key string) {
+	if h.cache != nil {
+		h.cache.Unlock(key)
+	}
+}
