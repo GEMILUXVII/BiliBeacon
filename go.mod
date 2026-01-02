@@ -1,4 +1,4 @@
-module github.com/gemiclub/bililive-go
+module github.com/GEMILUXVII/BiliBeacon
 
 go 1.24.0
 

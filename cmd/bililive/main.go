@@ -7,12 +7,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gemiclub/bililive-go/internal/api"
-	"github.com/gemiclub/bililive-go/internal/config"
-	"github.com/gemiclub/bililive-go/internal/monitor"
-	"github.com/gemiclub/bililive-go/internal/pusher"
-	"github.com/gemiclub/bililive-go/internal/server"
-	"github.com/gemiclub/bililive-go/internal/storage"
+	"github.com/GEMILUXVII/BiliBeacon/internal/api"
+	"github.com/GEMILUXVII/BiliBeacon/internal/config"
+	"github.com/GEMILUXVII/BiliBeacon/internal/monitor"
+	"github.com/GEMILUXVII/BiliBeacon/internal/pusher"
+	"github.com/GEMILUXVII/BiliBeacon/internal/server"
+	"github.com/GEMILUXVII/BiliBeacon/internal/storage"
 )
 
 var startTime = time.Now()

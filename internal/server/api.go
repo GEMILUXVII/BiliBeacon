@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/gemiclub/bililive-go/internal/config"
+	"github.com/GEMILUXVII/BiliBeacon/internal/config"
 )
 
 // Server HTTP API 服务器

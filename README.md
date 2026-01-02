@@ -1,4 +1,4 @@
-# BiliLive Go - Bilibili 直播通知机器人
+# BiliBeacon - Bilibili 直播/动态通知机器人
 
 [![Go Version](https://img.shields.io/badge/Go-1.22+-blue)](https://go.dev)
 [![License](https://img.shields.io/badge/License-GPL--3.0-green)](LICENSE)
@@ -16,7 +16,7 @@
 ## 📁 项目结构
 
 ```
-bililive-go/
+BiliBeacon/
 ├── cmd/bililive/       # 主程序入口
 ├── internal/
 │   ├── api/            # Bilibili API 客户端
@@ -37,14 +37,14 @@ bililive-go/
 
 ```bash
 # 克隆项目
-git clone https://github.com/gemiclub/bililive-go.git
-cd bililive-go
+git clone https://github.com/GEMILUXVII/BiliBeacon.git
+cd BiliBeacon
 
 # 安装依赖
 go mod tidy
 
 # 编译
-go build -o bililive ./cmd/bililive
+go build -o bilibeacon ./cmd/bililive
 ```
 
 ### 配置
@@ -60,7 +60,7 @@ vim configs/config.yaml
 ### 运行
 
 ```bash
-./bililive
+./bilibeacon
 ```
 
 ## ⚙️ 配置说明
@@ -75,4 +75,4 @@ vim configs/config.yaml
 
 - [StarBot](https://github.com/Starlwr/StarBot) - 直播报告功能参考
 - [bilibili-dynamic-mirai-plugin](https://github.com/Colter23/bilibili-dynamic-mirai-plugin) - 绘图风格参考
-- [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect) - B站 API 文档
+- [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect) - B 站 API 文档

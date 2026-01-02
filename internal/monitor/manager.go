@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gemiclub/bililive-go/internal/api"
-	"github.com/gemiclub/bililive-go/internal/config"
-	"github.com/gemiclub/bililive-go/internal/danmaku"
-	"github.com/gemiclub/bililive-go/internal/draw"
-	"github.com/gemiclub/bililive-go/internal/pusher"
+	"github.com/GEMILUXVII/BiliBeacon/internal/api"
+	"github.com/GEMILUXVII/BiliBeacon/internal/config"
+	"github.com/GEMILUXVII/BiliBeacon/internal/danmaku"
+	"github.com/GEMILUXVII/BiliBeacon/internal/draw"
+	"github.com/GEMILUXVII/BiliBeacon/internal/pusher"
 )
 
 // Manager 监控管理器

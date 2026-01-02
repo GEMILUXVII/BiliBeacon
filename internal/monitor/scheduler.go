@@ -6,11 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gemiclub/bililive-go/internal/api"
-	"github.com/gemiclub/bililive-go/internal/config"
-	"github.com/gemiclub/bililive-go/internal/draw"
-	"github.com/gemiclub/bililive-go/internal/pusher"
-	"github.com/gemiclub/bililive-go/internal/storage"
+	"github.com/GEMILUXVII/BiliBeacon/internal/api"
+	"github.com/GEMILUXVII/BiliBeacon/internal/config"
+	"github.com/GEMILUXVII/BiliBeacon/internal/draw"
+	"github.com/GEMILUXVII/BiliBeacon/internal/pusher"
+	"github.com/GEMILUXVII/BiliBeacon/internal/storage"
 )
 
 // DynamicScheduler 动态检测调度器
