@@ -80,18 +80,19 @@ func (h *HybridStorage) Valkey() *ValkeyStorage {
 
 // ========== 直播状态 ==========
 
-// SetLiveStatus 设置直播状态 (先缓存，后持久化)
+// SetLiveStatus 设置直播状态 (缓存 + 持久化)
 func (h *HybridStorage) SetLiveStatus(uid int64, status *LiveStatusCache) error {
-	// 先写缓存
+	// 先写缓存 (快速)
 	if h.cache != nil {
 		if err := h.cache.SetLiveStatus(uid, status); err != nil {
 			log.Printf("写入 Valkey 缓存失败: %v", err)
 		}
 	}
-	return nil
+	// 同时持久化到 SQLite
+	return h.persist.SetKVJSON(fmt.Sprintf("live:status:%d", uid), status)
 }
 
-// GetLiveStatus 获取直播状态 (优先缓存)
+// GetLiveStatus 获取直播状态 (优先缓存，回退数据库)
 func (h *HybridStorage) GetLiveStatus(uid int64) (*LiveStatusCache, error) {
 	// 优先从缓存读取
 	if h.cache != nil {
@@ -100,7 +101,15 @@ func (h *HybridStorage) GetLiveStatus(uid int64) (*LiveStatusCache, error) {
 			return status, nil
 		}
 	}
-	return nil, nil
+	// 回退到 SQLite
+	var status LiveStatusCache
+	if err := h.persist.GetKVJSON(fmt.Sprintf("live:status:%d", uid), &status); err != nil {
+		return nil, err
+	}
+	if status.RoomID == 0 {
+		return nil, nil // 不存在
+	}
+	return &status, nil
 }
 
 // ========== 弹幕缓存 ==========
