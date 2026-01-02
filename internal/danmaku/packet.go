@@ -16,6 +16,11 @@ const (
 	// 数据包头部长度
 	HeaderLength = 16
 
+	// 单个数据包(含体)最大长度，防止异常包导致 OOM
+	MaxPacketBodySize     = 8 * 1024 * 1024  // 8MB
+	MaxDecompressedSize   = 16 * 1024 * 1024 // 16MB
+	maxDecompressedSize64 = int64(MaxDecompressedSize + 1)
+
 	// 协议版本
 	ProtocolNormal    = 0 // 普通JSON
 	ProtocolHeartbeat = 1 // 心跳/人气值
@@ -130,6 +135,9 @@ func DecodePackets(data []byte) ([]*Packet, error) {
 		if bodyLen < 0 || bodyLen > reader.Len() {
 			break
 		}
+		if bodyLen > MaxPacketBodySize {
+			return nil, fmt.Errorf("packet body too large: %d bytes", bodyLen)
+		}
 		packet.Body = make([]byte, bodyLen)
 		if _, err := reader.Read(packet.Body); err != nil {
 			return nil, fmt.Errorf("读取包体失败: %w", err)
@@ -172,11 +180,27 @@ func decompressZlib(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer reader.Close()
-	return io.ReadAll(reader)
+	limited := io.LimitReader(reader, maxDecompressedSize64)
+	out, err := io.ReadAll(limited)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > MaxDecompressedSize {
+		return nil, fmt.Errorf("zlib payload too large: %d bytes", len(out))
+	}
+	return out, nil
 }
 
 // decompressBrotli 解压brotli数据
 func decompressBrotli(data []byte) ([]byte, error) {
 	reader := brotli.NewReader(bytes.NewReader(data))
-	return io.ReadAll(reader)
+	limited := io.LimitReader(reader, maxDecompressedSize64)
+	out, err := io.ReadAll(limited)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > MaxDecompressedSize {
+		return nil, fmt.Errorf("brotli payload too large: %d bytes", len(out))
+	}
+	return out, nil
 }

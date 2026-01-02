@@ -153,8 +153,10 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		if err != nil {
 			return 0, "", "", 0, err
 		}
+		monitor.mu.Lock()
 		monitor.RoomID = roomInfo.RoomID
 		monitor.isLive = roomInfo.LiveStatus == 1
+		monitor.mu.Unlock()
 
 		serverInfo, err := m.apiClient.GetDanmakuServer(monitor.RoomID)
 		if err != nil {
@@ -171,6 +173,8 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		select {
 		case <-m.stopCh:
 			return
+		case <-ctx.Done():
+			return
 		default:
 		}
 
@@ -181,6 +185,8 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			select {
 			case <-m.stopCh:
 				cancel()
+				return
+			case <-ctx.Done():
 				return
 			case <-time.After(jitter):
 			}
@@ -193,7 +199,11 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			continue
 		}
 
-		log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%v, 弹幕服务器=%s", monitor.UID, monitor.RoomID, monitor.isLive, wsHost)
+		monitor.mu.Lock()
+		roomIDSnapshot := monitor.RoomID
+		isLiveSnapshot := monitor.isLive
+		monitor.mu.Unlock()
+		log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%v, 弹幕服务器=%s", monitor.UID, roomIDSnapshot, isLiveSnapshot, wsHost)
 
 		// 建立 WebSocket 连接 (带自动重连，重连前刷新 token/host)
 		conn := danmaku.NewReconnectingConnection(roomID, token, wsHost, uid, nil)
@@ -227,6 +237,8 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			case <-m.stopCh:
 				cancel()
 				return
+			case <-ctx.Done():
+				return
 			case <-time.After(jitter):
 			}
 			if backoff < maxBackoff {
@@ -238,8 +250,12 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			continue
 		}
 
+		monitor.mu.Lock()
 		monitor.conn = conn
-		log.Printf("已启动直播间监控: UID=%d, RoomID=%d, Name=%s (带自动重连)", monitor.UID, monitor.RoomID, monitor.Name)
+		roomIDSnapshot = monitor.RoomID
+		nameSnapshot := monitor.Name
+		monitor.mu.Unlock()
+		log.Printf("已启动直播间监控: UID=%d, RoomID=%d, Name=%s (带自动重连)", monitor.UID, roomIDSnapshot, nameSnapshot)
 		return
 	}
 }
