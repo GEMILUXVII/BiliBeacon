@@ -28,7 +28,7 @@ type UserInfo struct {
 // GetUserInfo 获取用户信息
 func (c *Client) GetUserInfo(uid int64) (*UserInfo, error) {
 	url := APIBaseURL + "/x/space/acc/info"
-	resp, err := c.Get(url, map[string]string{
+	resp, err := c.GetSigned(url, map[string]string{
 		"mid": strconv.FormatInt(uid, 10),
 	})
 	if err != nil {

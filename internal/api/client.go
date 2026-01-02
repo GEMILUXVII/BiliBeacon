@@ -1,13 +1,28 @@
 package api
 
 import (
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-resty/resty/v2"
 )
+
+var mixinKeyIndices = []int{
+	46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
+	33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40,
+	61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11,
+	36, 20, 34, 44, 52,
+}
 
 const (
 	// API 基础地址
@@ -20,10 +35,13 @@ const (
 
 // Client Bilibili API 客户端
 type Client struct {
-	http     *resty.Client
-	sessdata string
-	biliJct  string
-	buvid3   string
+	http        *resty.Client
+	sessdata    string
+	biliJct     string
+	buvid3      string
+	wbiKey      string
+	wbiKeyExp   time.Time
+	wbiKeyMutex sync.Mutex
 }
 
 // Response API 响应通用结构
@@ -62,28 +80,12 @@ func NewClient(sessdata, biliJct, buvid3 string) *Client {
 
 // Get 发送 GET 请求
 func (c *Client) Get(url string, params map[string]string) (*Response, error) {
-	resp, err := c.http.R().
-		SetQueryParams(params).
-		Get(url)
+	return c.request("GET", url, params, false)
+}
 
-	if err != nil {
-		return nil, fmt.Errorf("请求失败: %w", err)
-	}
-
-	if resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("HTTP 状态码: %d", resp.StatusCode())
-	}
-
-	var result Response
-	if err := json.Unmarshal(resp.Body(), &result); err != nil {
-		return nil, fmt.Errorf("解析响应失败: %w", err)
-	}
-
-	if result.Code != 0 {
-		return nil, fmt.Errorf("API 错误 [%d]: %s", result.Code, result.Message)
-	}
-
-	return &result, nil
+// GetSigned 发送带 WBI 签名的 GET 请求
+func (c *Client) GetSigned(url string, params map[string]string) (*Response, error) {
+	return c.request("GET", url, params, true)
 }
 
 // Post 发送 POST 请求
@@ -110,6 +112,131 @@ func (c *Client) Post(url string, data map[string]string) (*Response, error) {
 	}
 
 	return &result, nil
+}
+
+func (c *Client) request(method, urlStr string, params map[string]string, signed bool) (*Response, error) {
+	req := c.http.R()
+
+	if signed {
+		if err := c.signWbi(params); err != nil {
+			log.Printf("WBI 签名失败: %v", err)
+		}
+	}
+
+	req.SetQueryParams(params)
+
+	var resp *resty.Response
+	var err error
+
+	if method == "GET" {
+		resp, err = req.Get(urlStr)
+	} else {
+		resp, err = req.Post(urlStr)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("请求失败: %w", err)
+	}
+
+	if resp.StatusCode() != 200 {
+		return nil, fmt.Errorf("HTTP 状态码: %d", resp.StatusCode())
+	}
+
+	var result Response
+	if err := json.Unmarshal(resp.Body(), &result); err != nil {
+		return nil, fmt.Errorf("解析响应失败: %w", err)
+	}
+
+	if result.Code != 0 {
+		return nil, fmt.Errorf("API 错误 [%d]: %s", result.Code, result.Message)
+	}
+
+	return &result, nil
+}
+
+func (c *Client) signWbi(params map[string]string) error {
+	key, err := c.getWbiKey()
+	if err != nil {
+		return err
+	}
+
+	params["wts"] = strconv.FormatInt(time.Now().Unix(), 10)
+
+	// 排序参数
+	keys := make([]string, 0, len(params))
+	for k := range params {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	var query []string
+	for _, k := range keys {
+		// 过滤特殊字符
+		v := params[k]
+		v = strings.ReplaceAll(v, "!", "")
+		v = strings.ReplaceAll(v, "(", "")
+		v = strings.ReplaceAll(v, ")", "")
+		v = strings.ReplaceAll(v, "*", "")
+		query = append(query, url.QueryEscape(k)+"="+url.QueryEscape(v))
+	}
+
+	data := strings.Join(query, "&") + key
+	hash := md5.Sum([]byte(data))
+	params["w_rid"] = hex.EncodeToString(hash[:])
+	return nil
+}
+
+func (c *Client) getWbiKey() (string, error) {
+	c.wbiKeyMutex.Lock()
+	if time.Now().Before(c.wbiKeyExp) && c.wbiKey != "" {
+		key := c.wbiKey
+		c.wbiKeyMutex.Unlock()
+		return key, nil
+	}
+	c.wbiKeyMutex.Unlock()
+
+	// 刷新 Key
+	resp, err := c.Get(APIBaseURL+"/x/web-interface/nav", nil)
+	if err != nil {
+		return "", err
+	}
+
+	var navData struct {
+		WbiImg struct {
+			ImgURL string `json:"img_url"`
+			SubURL string `json:"sub_url"`
+		} `json:"wbi_img"`
+	}
+	if err := json.Unmarshal(resp.Data, &navData); err != nil {
+		return "", err
+	}
+
+	imgKey := getWbiKeyFilename(navData.WbiImg.ImgURL)
+	subKey := getWbiKeyFilename(navData.WbiImg.SubURL)
+	rawKey := imgKey + subKey
+
+	// 混淆
+	mixedKey := make([]byte, 64)
+	for i, idx := range mixinKeyIndices {
+		mixedKey[i] = rawKey[idx]
+	}
+	finalKey := string(mixedKey[:32])
+
+	c.wbiKeyMutex.Lock()
+	c.wbiKey = finalKey
+	c.wbiKeyExp = time.Now().Add(24 * time.Hour)
+	c.wbiKeyMutex.Unlock()
+
+	return finalKey, nil
+}
+
+func getWbiKeyFilename(urlStr string) string {
+	parts := strings.Split(urlStr, "/")
+	if len(parts) == 0 {
+		return ""
+	}
+	filename := parts[len(parts)-1]
+	return strings.Split(filename, ".")[0]
 }
 
 // HasCredential 检查是否有登录凭据

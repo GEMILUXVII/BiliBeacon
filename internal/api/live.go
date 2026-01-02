@@ -34,7 +34,7 @@ type DanmakuServerInfo struct {
 // GetRoomInfo 获取直播间信息
 func (c *Client) GetRoomInfo(roomID int64) (*LiveRoomInfo, error) {
 	url := LiveAPIBaseURL + "/room/v1/Room/get_info"
-	resp, err := c.Get(url, map[string]string{
+	resp, err := c.GetSigned(url, map[string]string{
 		"room_id": strconv.FormatInt(roomID, 10),
 	})
 	if err != nil {
@@ -52,7 +52,7 @@ func (c *Client) GetRoomInfo(roomID int64) (*LiveRoomInfo, error) {
 // GetRoomInfoByUID 通过 UID 获取直播间信息
 func (c *Client) GetRoomInfoByUID(uid int64) (*LiveRoomInfo, error) {
 	url := LiveAPIBaseURL + "/room/v1/Room/getRoomInfoOld"
-	resp, err := c.Get(url, map[string]string{
+	resp, err := c.GetSigned(url, map[string]string{
 		"mid": strconv.FormatInt(uid, 10),
 	})
 	if err != nil {
@@ -87,7 +87,7 @@ func (c *Client) GetRoomInfoByUID(uid int64) (*LiveRoomInfo, error) {
 // GetDanmakuServer 获取弹幕服务器信息
 func (c *Client) GetDanmakuServer(roomID int64) (*DanmakuServerInfo, error) {
 	url := LiveAPIBaseURL + "/xlive/web-room/v1/index/getDanmuInfo"
-	resp, err := c.Get(url, map[string]string{
+	resp, err := c.GetSigned(url, map[string]string{
 		"id": strconv.FormatInt(roomID, 10),
 	})
 	if err != nil {
@@ -105,7 +105,7 @@ func (c *Client) GetDanmakuServer(roomID int64) (*DanmakuServerInfo, error) {
 // GetRoomPlayInfo 获取直播播放信息 (包含真实房间号)
 func (c *Client) GetRoomPlayInfo(roomID int64) (*LiveRoomInfo, error) {
 	url := LiveAPIBaseURL + "/xlive/web-room/v2/index/getRoomPlayInfo"
-	resp, err := c.Get(url, map[string]string{
+	resp, err := c.GetSigned(url, map[string]string{
 		"room_id":  strconv.FormatInt(roomID, 10),
 		"protocol": "0,1",
 		"format":   "0,1,2",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -37,7 +38,7 @@ type DynamicItem struct {
 			Name     string      `json:"name"`
 			Face     string      `json:"face"`
 			PubTime  string      `json:"pub_time"`
-			PubTs    IntOrString `json:"pub_ts"`
+			PubTs    FlexibleInt `json:"pub_ts"`
 			Official struct {
 				Type int `json:"type"`
 			} `json:"official_verify"`
@@ -58,8 +59,8 @@ type DynamicItem struct {
 					Desc     string `json:"desc"`
 					Duration string `json:"duration_text"`
 					Stat     struct {
-						Play    int `json:"play"`
-						Danmaku int `json:"danmaku"`
+						Play    FlexibleInt `json:"play"`
+						Danmaku FlexibleInt `json:"danmaku"`
 					} `json:"stat"`
 					BVID string `json:"bvid"`
 				} `json:"archive"`
@@ -84,34 +85,53 @@ type DynamicListResponse struct {
 	HasMore        bool          `json:"has_more"`
 	Offset         string        `json:"offset"`
 	UpdateBaseline string        `json:"update_baseline"`
-	UpdateNum      IntOrString   `json:"update_num"`
+	UpdateNum      FlexibleInt   `json:"update_num"`
 	Items          []DynamicItem `json:"items"`
 }
 
-// IntOrString 兼容 B站动态接口返回的 int 或 string
-type IntOrString int64
+// FlexibleInt 兼容 B站接口返回的 int 或 string (如 "123", "1.2万")
+type FlexibleInt int64
 
-// UnmarshalJSON 支持 string/int 混合
-func (i *IntOrString) UnmarshalJSON(b []byte) error {
-	// 尝试解析为数字
-	var asInt int64
-	if err := json.Unmarshal(b, &asInt); err == nil {
-		*i = IntOrString(asInt)
+// UnmarshalJSON 支持 string/int 混合及格式化字符串
+func (i *FlexibleInt) UnmarshalJSON(b []byte) error {
+	if len(b) == 0 {
 		return nil
 	}
-	// 尝试解析为字符串再转 int
+
+	// 尝试直接解析为数字
+	var asInt int64
+	if err := json.Unmarshal(b, &asInt); err == nil {
+		*i = FlexibleInt(asInt)
+		return nil
+	}
+
+	// 尝试解析为字符串
 	var asStr string
 	if err := json.Unmarshal(b, &asStr); err == nil {
 		if asStr == "" {
 			*i = 0
 			return nil
 		}
+
+		// 处理 "1.2万" 等格式
+		if strings.Contains(asStr, "万") {
+			asStr = strings.TrimSuffix(asStr, "万")
+			if n, err := strconv.ParseFloat(asStr, 64); err == nil {
+				*i = FlexibleInt(n * 10000)
+				return nil
+			}
+		}
+
+		// 普通数字字符串
 		if n, err := strconv.ParseInt(asStr, 10, 64); err == nil {
-			*i = IntOrString(n)
+			*i = FlexibleInt(n)
 			return nil
 		}
 	}
-	return fmt.Errorf("update_num: unexpected type %s", string(b))
+
+	// 如果实在解析不了，不报错，回退到 0 以保证整体可用性
+	*i = 0
+	return nil
 }
 
 // GetUserDynamics 获取用户动态列表
@@ -124,7 +144,7 @@ func (c *Client) GetUserDynamics(uid int64, offset string) (*DynamicListResponse
 		params["offset"] = offset
 	}
 
-	resp, err := c.Get(url, params)
+	resp, err := c.GetSigned(url, params)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +174,7 @@ func (c *Client) GetLatestDynamic(uid int64) (*DynamicItem, error) {
 // GetDynamicDetail 获取动态详情
 func (c *Client) GetDynamicDetail(dynamicID string) (*DynamicItem, error) {
 	url := APIBaseURL + "/x/polymer/web-dynamic/v1/detail"
-	resp, err := c.Get(url, map[string]string{
+	resp, err := c.GetSigned(url, map[string]string{
 		"id": dynamicID,
 	})
 	if err != nil {
