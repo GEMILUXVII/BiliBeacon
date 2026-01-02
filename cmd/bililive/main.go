@@ -12,6 +12,7 @@ import (
 	"github.com/gemiclub/bililive-go/internal/monitor"
 	"github.com/gemiclub/bililive-go/internal/pusher"
 	"github.com/gemiclub/bililive-go/internal/server"
+	"github.com/gemiclub/bililive-go/internal/storage"
 )
 
 var startTime = time.Now()
@@ -23,6 +24,19 @@ func main() {
 		log.Fatalf("加载配置失败: %v", err)
 	}
 
+	// 初始化存储 (SQLite 必选，Valkey 可选)
+	storeCfg := &storage.HybridConfig{SQLitePath: cfg.Storage.SQLitePath}
+	if cfg.Storage.Type == "redis" || cfg.Storage.Type == "valkey" {
+		storeCfg.ValkeyAddr = cfg.Storage.Redis.Addr
+		storeCfg.ValkeyPassword = cfg.Storage.Redis.Password
+		storeCfg.ValkeyDB = cfg.Storage.Redis.DB
+	}
+	store, err := storage.NewHybridStorage(storeCfg)
+	if err != nil {
+		log.Fatalf("初始化存储失败: %v", err)
+	}
+	defer store.Close()
+
 	// 创建 API 客户端
 	apiClient := api.NewClient(cfg.Account.SESSDATA, cfg.Account.BiliJct, cfg.Account.Buvid3)
 
@@ -32,7 +46,7 @@ func main() {
 	case "onebot":
 		p = pusher.NewOneBotPusher(cfg.Push.OneBot.HTTPEndpoint, cfg.Push.OneBot.AccessToken)
 	case "webhook":
-		p = pusher.NewWebhookPusher(cfg.Push.Webhook.URL, "")
+		p = pusher.NewWebhookPusher(cfg.Push.Webhook.URL, cfg.Push.Webhook.Secret, cfg.Push.Webhook.Headers)
 	default:
 		p = pusher.NewOneBotPusher(cfg.Push.OneBot.HTTPEndpoint, cfg.Push.OneBot.AccessToken)
 	}
@@ -41,7 +55,7 @@ func main() {
 	mgr := monitor.NewManager(cfg, apiClient, p)
 
 	// 创建动态检测调度器
-	dynamicScheduler := monitor.NewDynamicScheduler(cfg, apiClient, p)
+	dynamicScheduler := monitor.NewDynamicScheduler(cfg, apiClient, p, store)
 
 	// 启动 HTTP API 服务器 (如果启用)
 	var apiServer *server.Server

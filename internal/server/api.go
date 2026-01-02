@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -141,7 +142,9 @@ func (s *Server) loggingMiddleware(next http.Handler) http.Handler {
 // Stop 停止服务器
 func (s *Server) Stop() error {
 	if s.server != nil {
-		return s.server.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return s.server.Shutdown(ctx)
 	}
 	return nil
 }

@@ -19,16 +19,17 @@ check:
 push:
   # 推送类型: onebot, webhook
   type: "onebot"
-  
+
   # OneBot v11 协议配置 (支持 go-cqhttp, Lagrange.OneBot 等)
   onebot:
     http_endpoint: "http://127.0.0.1:5700"
-    ws_endpoint: ""  # 可选，用于接收事件
+    ws_endpoint: "" # 可选，用于接收事件
     access_token: ""
-  
+
   # Webhook 配置 (备选)
   webhook:
     url: ""
+    secret: ""
     headers: {}
 
 # 图片配置
@@ -77,7 +78,7 @@ subscriptions:
       live_report: true
       dynamic: true
       at_all: false
-  
+
   # 可添加更多订阅...
   # - uid: 另一个UID
   #   name: "另一个主播"

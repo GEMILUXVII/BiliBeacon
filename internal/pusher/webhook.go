@@ -39,14 +39,19 @@ const (
 )
 
 // NewWebhookPusher 创建 Webhook 推送器
-func NewWebhookPusher(url, secret string) *WebhookPusher {
+func NewWebhookPusher(url, secret string, headers map[string]string) *WebhookPusher {
+	mergedHeaders := map[string]string{
+		"Content-Type": "application/json",
+	}
+	for k, v := range headers {
+		mergedHeaders[k] = v
+	}
+
 	return &WebhookPusher{
-		url:    url,
-		secret: secret,
-		client: &http.Client{Timeout: 10 * time.Second},
-		headers: map[string]string{
-			"Content-Type": "application/json",
-		},
+		url:     url,
+		secret:  secret,
+		client:  &http.Client{Timeout: 10 * time.Second},
+		headers: mergedHeaders,
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/gemiclub/bililive-go/internal/config"
 	"github.com/gemiclub/bililive-go/internal/draw"
 	"github.com/gemiclub/bililive-go/internal/pusher"
+	"github.com/gemiclub/bililive-go/internal/storage"
 )
 
 // DynamicScheduler 动态检测调度器
@@ -16,6 +17,7 @@ type DynamicScheduler struct {
 	cfg       *config.Config
 	apiClient *api.Client
 	pusher    pusher.Pusher
+	storage   *storage.HybridStorage
 	// 每个用户最新动态ID
 	lastDynamicIDs map[int64]string
 	mu             sync.RWMutex
@@ -24,11 +26,12 @@ type DynamicScheduler struct {
 }
 
 // NewDynamicScheduler 创建动态检测调度器
-func NewDynamicScheduler(cfg *config.Config, apiClient *api.Client, pusher pusher.Pusher) *DynamicScheduler {
+func NewDynamicScheduler(cfg *config.Config, apiClient *api.Client, pusher pusher.Pusher, storage *storage.HybridStorage) *DynamicScheduler {
 	return &DynamicScheduler{
 		cfg:            cfg,
 		apiClient:      apiClient,
 		pusher:         pusher,
+		storage:        storage,
 		lastDynamicIDs: make(map[int64]string),
 		stopCh:         make(chan struct{}),
 	}
@@ -44,11 +47,24 @@ func (s *DynamicScheduler) Start() error {
 	s.running = true
 	s.mu.Unlock()
 
-	// 初始化：获取每个用户的最新动态ID
+	// 初始化：优先从存储读取最新动态ID，缺失则调用接口
 	for _, sub := range s.cfg.Subscriptions {
 		if !sub.Features.Dynamic {
 			continue
 		}
+
+		// 1) 尝试读取持久化的最新动态ID
+		if s.storage != nil {
+			if id, err := s.storage.GetLastDynamicID(sub.UID); err == nil && id != "" {
+				s.lastDynamicIDs[sub.UID] = id
+				log.Printf("初始化动态(缓存): UID=%d, 最新动态ID=%s", sub.UID, id)
+				continue
+			} else if err != nil {
+				log.Printf("读取动态缓存失败 UID=%d: %v", sub.UID, err)
+			}
+		}
+
+		// 2) 缓存缺失则走接口
 		dynamic, err := s.apiClient.GetLatestDynamic(sub.UID)
 		if err != nil {
 			log.Printf("获取用户 %d 最新动态失败: %v", sub.UID, err)
@@ -56,7 +72,10 @@ func (s *DynamicScheduler) Start() error {
 		}
 		if dynamic != nil {
 			s.lastDynamicIDs[sub.UID] = dynamic.IDStr
-			log.Printf("初始化动态: UID=%d, 最新动态ID=%s", sub.UID, dynamic.IDStr)
+			if s.storage != nil {
+				_ = s.storage.SetLastDynamicID(sub.UID, dynamic.IDStr)
+			}
+			log.Printf("初始化动态(接口): UID=%d, 最新动态ID=%s", sub.UID, dynamic.IDStr)
 		}
 	}
 
@@ -153,6 +172,11 @@ func (s *DynamicScheduler) checkUser(uid int64) []*api.DynamicItem {
 		s.mu.Lock()
 		s.lastDynamicIDs[uid] = result.Items[0].IDStr
 		s.mu.Unlock()
+		if s.storage != nil {
+			if err := s.storage.SetLastDynamicID(uid, result.Items[0].IDStr); err != nil {
+				log.Printf("写入动态ID缓存失败 UID=%d: %v", uid, err)
+			}
+		}
 		log.Printf("检测到用户 %d 有 %d 条新动态", uid, len(newDynamics))
 	}
 

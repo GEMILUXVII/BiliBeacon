@@ -1,7 +1,9 @@
 package config
 
 import (
+	"fmt"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -73,7 +75,9 @@ type OneBotConfig struct {
 
 // WebhookConfig Webhook 配置
 type WebhookConfig struct {
-	URL     string            `yaml:"url"`
+	URL string `yaml:"url"`
+	// Secret 用于计算 HMAC-SHA256 签名，留空则不签名
+	Secret  string            `yaml:"secret"`
 	Headers map[string]string `yaml:"headers"`
 }
 
@@ -155,7 +159,44 @@ func Load(path string) (*Config, error) {
 	// 设置默认值
 	setDefaults(cfg)
 
+	// 校验配置
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+
 	return cfg, nil
+}
+
+// Validate 校验配置必填项
+func (c *Config) Validate() error {
+	var errs []string
+
+	if c.Account.SESSDATA == "" || c.Account.BiliJct == "" || c.Account.Buvid3 == "" {
+		errs = append(errs, "account.sessdata/bili_jct/buvid3 不能为空")
+	}
+
+	switch c.Push.Type {
+	case "onebot":
+		if c.Push.OneBot.HTTPEndpoint == "" {
+			errs = append(errs, "push.onebot.http_endpoint 不能为空")
+		}
+	case "webhook":
+		if c.Push.Webhook.URL == "" {
+			errs = append(errs, "push.webhook.url 不能为空")
+		}
+	default:
+		errs = append(errs, "push.type 必须是 onebot 或 webhook")
+	}
+
+	if c.Server.Enable && c.Server.Port <= 0 {
+		errs = append(errs, "server.port 必须大于 0")
+	}
+
+	if len(errs) > 0 {
+		return fmt.Errorf("配置校验失败: %s", strings.Join(errs, "; "))
+	}
+
+	return nil
 }
 
 // setDefaults 设置默认值
