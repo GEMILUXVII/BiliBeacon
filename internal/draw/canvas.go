@@ -1,0 +1,297 @@
+package draw
+
+import (
+	"image"
+	"image/color"
+	"io"
+	"math"
+	"os"
+	"strings"
+
+	"github.com/fogleman/gg"
+	"github.com/golang/freetype/truetype"
+	"golang.org/x/image/font"
+)
+
+// Theme 主题配置
+type Theme struct {
+	// 主题色 (支持渐变)
+	PrimaryColors []color.Color
+	// 背景色
+	BackgroundColor color.Color
+	// 卡片背景色
+	CardColor color.Color
+	// 文本颜色
+	TextColor color.Color
+	// 次要文本颜色
+	SecondaryTextColor color.Color
+	// 边框颜色
+	BorderColor color.Color
+	// 圆角半径
+	BorderRadius float64
+	// 卡片内边距
+	CardPadding float64
+	// 卡片外边距
+	CardMargin float64
+}
+
+// DefaultTheme 默认主题
+var DefaultTheme = &Theme{
+	PrimaryColors:      []color.Color{hexColor("#d3edfa"), hexColor("#fde8ed")},
+	BackgroundColor:    hexColor("#f5f5f5"),
+	CardColor:          color.White,
+	TextColor:          hexColor("#333333"),
+	SecondaryTextColor: hexColor("#666666"),
+	BorderColor:        hexColor("#e0e0e0"),
+	BorderRadius:       15,
+	CardPadding:        30,
+	CardMargin:         30,
+}
+
+// Canvas 画布
+type Canvas struct {
+	ctx    *gg.Context
+	width  int
+	height int
+	theme  *Theme
+	font   *truetype.Font
+}
+
+// NewCanvas 创建画布
+func NewCanvas(width, height int, theme *Theme) *Canvas {
+	if theme == nil {
+		theme = DefaultTheme
+	}
+
+	ctx := gg.NewContext(width, height)
+
+	return &Canvas{
+		ctx:    ctx,
+		width:  width,
+		height: height,
+		theme:  theme,
+	}
+}
+
+// LoadFont 加载字体
+func (c *Canvas) LoadFont(path string) error {
+	fontBytes, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	f, err := truetype.Parse(fontBytes)
+	if err != nil {
+		return err
+	}
+	c.font = f
+	return nil
+}
+
+// LoadFontFromReader 从 Reader 加载字体
+func (c *Canvas) LoadFontFromReader(r io.Reader) error {
+	fontBytes, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	f, err := truetype.Parse(fontBytes)
+	if err != nil {
+		return err
+	}
+	c.font = f
+	return nil
+}
+
+// SetFontSize 设置字体大小
+func (c *Canvas) SetFontSize(size float64) {
+	if c.font != nil {
+		face := truetype.NewFace(c.font, &truetype.Options{Size: size})
+		c.ctx.SetFontFace(face)
+	}
+}
+
+// DrawGradientBackground 绘制渐变背景
+func (c *Canvas) DrawGradientBackground() {
+	colors := c.theme.PrimaryColors
+	if len(colors) == 0 {
+		c.ctx.SetColor(c.theme.BackgroundColor)
+		c.ctx.Clear()
+		return
+	}
+
+	if len(colors) == 1 {
+		c.ctx.SetColor(colors[0])
+		c.ctx.Clear()
+		return
+	}
+
+	// 创建线性渐变
+	grad := gg.NewLinearGradient(0, 0, float64(c.width), float64(c.height))
+	for i, col := range colors {
+		stop := float64(i) / float64(len(colors)-1)
+		grad.AddColorStop(stop, col)
+	}
+
+	c.ctx.SetFillStyle(grad)
+	c.ctx.DrawRectangle(0, 0, float64(c.width), float64(c.height))
+	c.ctx.Fill()
+}
+
+// DrawRoundedRect 绘制圆角矩形
+func (c *Canvas) DrawRoundedRect(x, y, w, h, r float64, fill bool) {
+	c.ctx.DrawRoundedRectangle(x, y, w, h, r)
+	if fill {
+		c.ctx.Fill()
+	} else {
+		c.ctx.Stroke()
+	}
+}
+
+// DrawCard 绘制卡片
+func (c *Canvas) DrawCard(x, y, w, h float64) {
+	// 阴影效果 (简化版)
+	c.ctx.SetColor(color.RGBA{0, 0, 0, 20})
+	c.DrawRoundedRect(x+2, y+2, w, h, c.theme.BorderRadius, true)
+
+	// 卡片背景
+	c.ctx.SetColor(c.theme.CardColor)
+	c.DrawRoundedRect(x, y, w, h, c.theme.BorderRadius, true)
+
+	// 边框
+	c.ctx.SetColor(c.theme.BorderColor)
+	c.ctx.SetLineWidth(1)
+	c.DrawRoundedRect(x, y, w, h, c.theme.BorderRadius, false)
+}
+
+// DrawText 绘制文本
+func (c *Canvas) DrawText(text string, x, y float64) {
+	c.ctx.SetColor(c.theme.TextColor)
+	c.ctx.DrawString(text, x, y)
+}
+
+// DrawTextCentered 绘制居中文本
+func (c *Canvas) DrawTextCentered(text string, x, y float64) {
+	c.ctx.SetColor(c.theme.TextColor)
+	c.ctx.DrawStringAnchored(text, x, y, 0.5, 0.5)
+}
+
+// DrawSecondaryText 绘制次要文本
+func (c *Canvas) DrawSecondaryText(text string, x, y float64) {
+	c.ctx.SetColor(c.theme.SecondaryTextColor)
+	c.ctx.DrawString(text, x, y)
+}
+
+// DrawImage 绘制图片
+func (c *Canvas) DrawImage(img image.Image, x, y float64) {
+	c.ctx.DrawImage(img, int(x), int(y))
+}
+
+// DrawImageScaled 绘制缩放图片
+func (c *Canvas) DrawImageScaled(img image.Image, x, y, w, h float64) {
+	c.ctx.DrawImageAnchored(img, int(x+w/2), int(y+h/2), 0.5, 0.5)
+}
+
+// DrawCircleImage 绘制圆形图片 (头像)
+func (c *Canvas) DrawCircleImage(img image.Image, x, y, size float64) {
+	// 创建圆形遮罩
+	mask := gg.NewContext(int(size), int(size))
+	mask.DrawCircle(size/2, size/2, size/2)
+	mask.Clip()
+
+	// 缩放图片
+	bounds := img.Bounds()
+	scale := size / math.Max(float64(bounds.Dx()), float64(bounds.Dy()))
+
+	mask.Scale(scale, scale)
+	mask.DrawImageAnchored(img, int(size/2/scale), int(size/2/scale), 0.5, 0.5)
+
+	// 绘制到主画布
+	c.ctx.DrawImage(mask.Image(), int(x), int(y))
+
+	// 绘制边框
+	c.ctx.SetColor(c.theme.BorderColor)
+	c.ctx.SetLineWidth(2)
+	c.ctx.DrawCircle(x+size/2, y+size/2, size/2)
+	c.ctx.Stroke()
+}
+
+// DrawBadge 绘制标签
+func (c *Canvas) DrawBadge(text string, x, y float64, bgColor color.Color) {
+	c.SetFontSize(20)
+	tw, th := c.ctx.MeasureString(text)
+	padding := 8.0
+
+	// 背景
+	c.ctx.SetColor(bgColor)
+	c.DrawRoundedRect(x, y, tw+padding*2, th+padding*2, 5, true)
+
+	// 文本
+	c.ctx.SetColor(color.White)
+	c.ctx.DrawString(text, x+padding, y+th+padding-2)
+}
+
+// MeasureString 测量文本宽度
+func (c *Canvas) MeasureString(text string) (float64, float64) {
+	return c.ctx.MeasureString(text)
+}
+
+// SavePNG 保存为 PNG
+func (c *Canvas) SavePNG(path string) error {
+	return c.ctx.SavePNG(path)
+}
+
+// Image 获取图片
+func (c *Canvas) Image() image.Image {
+	return c.ctx.Image()
+}
+
+// EncodePNG 编码为 PNG 字节
+func (c *Canvas) EncodePNG() ([]byte, error) {
+	return nil, nil // TODO: 实现
+}
+
+// hexColor 解析 HEX 颜色
+func hexColor(hex string) color.Color {
+	hex = strings.TrimPrefix(hex, "#")
+	if len(hex) == 3 {
+		hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+	}
+	if len(hex) != 6 {
+		return color.Black
+	}
+
+	var r, g, b uint8
+	for i, c := range []byte{hex[0], hex[1], hex[2], hex[3], hex[4], hex[5]} {
+		var v uint8
+		if c >= '0' && c <= '9' {
+			v = c - '0'
+		} else if c >= 'a' && c <= 'f' {
+			v = c - 'a' + 10
+		} else if c >= 'A' && c <= 'F' {
+			v = c - 'A' + 10
+		}
+		switch i {
+		case 0:
+			r = v << 4
+		case 1:
+			r |= v
+		case 2:
+			g = v << 4
+		case 3:
+			g |= v
+		case 4:
+			b = v << 4
+		case 5:
+			b |= v
+		}
+	}
+
+	return color.RGBA{r, g, b, 255}
+}
+
+// GetFontFace 获取字体 Face
+func (c *Canvas) GetFontFace(size float64) font.Face {
+	if c.font == nil {
+		return nil
+	}
+	return truetype.NewFace(c.font, &truetype.Options{Size: size})
+}

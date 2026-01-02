@@ -10,6 +10,7 @@ import (
 	"github.com/gemiclub/bililive-go/internal/api"
 	"github.com/gemiclub/bililive-go/internal/config"
 	"github.com/gemiclub/bililive-go/internal/danmaku"
+	"github.com/gemiclub/bililive-go/internal/draw"
 	"github.com/gemiclub/bililive-go/internal/pusher"
 )
 
@@ -275,9 +276,37 @@ func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEven
 
 // sendLiveStartNotification 发送开播通知
 func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku.LiveStartEvent) {
-	text := fmt.Sprintf("🔴 %s 开播啦！\n标题: %s\n链接: https://live.bilibili.com/%d",
-		monitor.Name, event.Title, monitor.RoomID)
+	// 生成开播卡片
+	cardData := &draw.LiveCardData{
+		UID:       monitor.UID,
+		Name:      monitor.Name,
+		RoomID:    monitor.RoomID,
+		Title:     event.Title,
+		CoverURL:  event.Cover,
+		AreaName:  event.AreaName,
+		StartTime: event.Timestamp,
+	}
 
+	// 获取用户头像
+	if userInfo, err := m.apiClient.GetUserInfo(monitor.UID); err == nil {
+		cardData.FaceURL = userInfo.Face
+	}
+
+	// 绘制卡片
+	imgBytes, err := draw.DrawLiveStartCard(cardData, nil)
+	if err != nil {
+		log.Printf("绘制开播卡片失败: %v", err)
+		// 回退到文本通知
+		text := fmt.Sprintf("🔴 %s 开播啦！\n标题: %s\n链接: https://live.bilibili.com/%d",
+			monitor.Name, event.Title, monitor.RoomID)
+		for _, target := range monitor.Targets {
+			t := pusher.Target{Type: target.Type, ID: target.ID}
+			m.pusher.SendText(t, text)
+		}
+		return
+	}
+
+	// 发送图片通知
 	for _, target := range monitor.Targets {
 		t := pusher.Target{Type: target.Type, ID: target.ID}
 
@@ -285,7 +314,8 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 		if monitor.Features.AtAll && target.Type == "group" {
 			msgs = append(msgs, pusher.NewAtAllMessage())
 		}
-		msgs = append(msgs, pusher.NewTextMessage(text))
+		msgs = append(msgs, pusher.NewImageMessage(imgBytes))
+		msgs = append(msgs, pusher.NewTextMessage(fmt.Sprintf("https://live.bilibili.com/%d", monitor.RoomID)))
 
 		if err := m.pusher.SendMessages(t, msgs); err != nil {
 			log.Printf("发送开播通知失败: %v", err)
