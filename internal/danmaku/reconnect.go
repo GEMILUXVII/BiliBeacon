@@ -106,6 +106,8 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 		select {
 		case <-rc.stopCh:
 			return
+		case <-ctx.Done():
+			return
 		default:
 		}
 
@@ -170,6 +172,8 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 			select {
 			case <-rc.stopCh:
 				return
+			case <-ctx.Done():
+				return
 			case <-time.After(delay):
 			}
 
@@ -190,6 +194,9 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 		// 等待连接断开
 		select {
 		case <-rc.stopCh:
+			conn.Close()
+			return
+		case <-ctx.Done():
 			conn.Close()
 			return
 		case <-conn.doneCh:
