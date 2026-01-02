@@ -33,11 +33,11 @@ type DynamicItem struct {
 	} `json:"basic"`
 	Modules struct {
 		ModuleAuthor struct {
-			Mid      int64  `json:"mid"`
-			Name     string `json:"name"`
-			Face     string `json:"face"`
-			PubTime  string `json:"pub_time"`
-			PubTs    int64  `json:"pub_ts"`
+			Mid      int64       `json:"mid"`
+			Name     string      `json:"name"`
+			Face     string      `json:"face"`
+			PubTime  string      `json:"pub_time"`
+			PubTs    IntOrString `json:"pub_ts"`
 			Official struct {
 				Type int `json:"type"`
 			} `json:"official_verify"`
@@ -89,12 +89,12 @@ type DynamicListResponse struct {
 }
 
 // IntOrString 兼容 B站动态接口返回的 int 或 string
-type IntOrString int
+type IntOrString int64
 
 // UnmarshalJSON 支持 string/int 混合
 func (i *IntOrString) UnmarshalJSON(b []byte) error {
 	// 尝试解析为数字
-	var asInt int
+	var asInt int64
 	if err := json.Unmarshal(b, &asInt); err == nil {
 		*i = IntOrString(asInt)
 		return nil
@@ -106,7 +106,7 @@ func (i *IntOrString) UnmarshalJSON(b []byte) error {
 			*i = 0
 			return nil
 		}
-		if n, err := strconv.Atoi(asStr); err == nil {
+		if n, err := strconv.ParseInt(asStr, 10, 64); err == nil {
 			*i = IntOrString(n)
 			return nil
 		}
@@ -209,7 +209,7 @@ func (d *DynamicItem) GetDynamicImages() []string {
 
 // GetTimestamp 获取动态发布时间
 func (d *DynamicItem) GetTimestamp() time.Time {
-	return time.Unix(d.Modules.ModuleAuthor.PubTs, 0)
+	return time.Unix(int64(d.Modules.ModuleAuthor.PubTs), 0)
 }
 
 // GetVideoInfo 获取视频信息

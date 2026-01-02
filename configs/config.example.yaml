@@ -5,6 +5,8 @@ account:
   sessdata: "your_sessdata_here"
   bili_jct: "your_bili_jct_here"
   buvid3: "your_buvid3_here"
+  # 可选：指向 Netscape 格式的 Cookie 文件（如 cookiesl.txt），可自动填充上面三项
+  cookie_file: ""
 
 # 检测配置
 check:

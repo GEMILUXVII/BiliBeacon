@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"strings"
@@ -38,9 +39,10 @@ type ServerConfig struct {
 
 // AccountConfig B站账号配置
 type AccountConfig struct {
-	SESSDATA string `yaml:"sessdata"`
-	BiliJct  string `yaml:"bili_jct"`
-	Buvid3   string `yaml:"buvid3"`
+	SESSDATA   string `yaml:"sessdata"`
+	BiliJct    string `yaml:"bili_jct"`
+	Buvid3     string `yaml:"buvid3"`
+	CookieFile string `yaml:"cookie_file"`
 }
 
 // CheckConfig 检测配置
@@ -161,6 +163,11 @@ func Load(path string) (*Config, error) {
 	// 设置默认值
 	setDefaults(cfg)
 
+	// 从 Netscape Cookie 文件填充账号信息（如果提供）
+	if err := loadAccountCookies(&cfg.Account); err != nil {
+		return nil, err
+	}
+
 	// 校验配置
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -199,6 +206,98 @@ func (c *Config) Validate() error {
 	}
 
 	return nil
+}
+
+// loadAccountCookies 从 Netscape Cookie 文件提取账号凭据，未显式配置的字段才会被填充
+func loadAccountCookies(acc *AccountConfig) error {
+	if acc.CookieFile == "" {
+		return nil
+	}
+
+	cookies, err := parseNetscapeCookieFile(acc.CookieFile)
+	if err != nil {
+		return fmt.Errorf("读取 cookie_file 失败: %w", err)
+	}
+
+	var missing []string
+
+	if acc.SESSDATA == "" {
+		if v, ok := cookies["SESSDATA"]; ok && v != "" {
+			acc.SESSDATA = v
+		} else {
+			missing = append(missing, "SESSDATA")
+		}
+	}
+
+	if acc.BiliJct == "" {
+		if v, ok := cookies["bili_jct"]; ok && v != "" {
+			acc.BiliJct = v
+		} else {
+			missing = append(missing, "bili_jct")
+		}
+	}
+
+	if acc.Buvid3 == "" {
+		if v, ok := cookies["buvid3"]; ok && v != "" {
+			acc.Buvid3 = v
+		} else {
+			missing = append(missing, "buvid3")
+		}
+	}
+
+	if len(missing) > 0 {
+		return fmt.Errorf("cookie_file 缺少必需字段: %s", strings.Join(missing, ", "))
+	}
+
+	return nil
+}
+
+// parseNetscapeCookieFile 解析 Netscape Cookie 文件，返回 name->value 映射
+func parseNetscapeCookieFile(path string) (map[string]string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	cookies := make(map[string]string)
+	scanner := bufio.NewScanner(file)
+
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+
+		// 支持 #HttpOnly_ 前缀的 Netscape 行（Cookie-Editor 导出格式）
+		if strings.HasPrefix(line, "#HttpOnly_") {
+			line = strings.TrimPrefix(line, "#")
+		} else if strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		parts := strings.Split(line, "\t")
+		if len(parts) < 7 {
+			parts = strings.Fields(line)
+		}
+		if len(parts) < 7 {
+			continue
+		}
+
+		name := strings.TrimSpace(parts[5])
+		if name == "" {
+			continue
+		}
+
+		value := strings.TrimSpace(strings.Join(parts[6:], "\t"))
+		cookies[name] = value
+	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
+	return cookies, nil
 }
 
 // setDefaults 设置默认值

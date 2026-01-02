@@ -2,21 +2,22 @@
 
 # B站账号配置 (从浏览器获取)
 account:
-  sessdata: ""      # 你的 SESSDATA
-  bili_jct: ""      # 你的 bili_jct
-  buvid3: ""        # 你的 buvid3
+  sessdata: "" # 你的 SESSDATA
+  bili_jct: "" # 你的 bili_jct
+  buvid3: "" # 你的 buvid3
+  cookie_file: "" # 可选，指向 Netscape 格式导出的 Cookie 文件（如 cookiesl.txt）
 
 # 检测配置
 check:
-  dynamic_interval: 30  # 动态检测间隔(秒)
-  live_interval: 60     # 直播检测间隔(秒)
-  timeout: 10           # 请求超时(秒)
+  dynamic_interval: 30 # 动态检测间隔(秒)
+  live_interval: 60 # 直播检测间隔(秒)
+  timeout: 10 # 请求超时(秒)
 
 # 推送配置
 push:
-  type: onebot          # onebot 或 webhook
+  type: onebot # onebot 或 webhook
   onebot:
-    http_endpoint: "http://127.0.0.1:3000"  # NapCat/go-cqhttp 地址
+    http_endpoint: "http://127.0.0.1:3000" # NapCat/go-cqhttp 地址
     access_token: ""
   webhook:
     url: ""
@@ -26,15 +27,15 @@ push:
 image:
   width: 1000
   theme_color: "#d3edfa"
-  font_path: ""         # 留空使用系统字体
+  font_path: "" # 留空使用系统字体
   enable_wordcloud: true
 
 # 存储配置
 storage:
-  type: sqlite          # sqlite 或 hybrid
+  type: sqlite # sqlite 或 hybrid
   sqlite_path: data/bililive.db
   redis:
-    addr: "127.0.0.1:6379"  # Valkey 地址
+    addr: "127.0.0.1:6379" # Valkey 地址
     password: ""
     db: 0
 
@@ -46,11 +47,11 @@ server:
 # 订阅列表 (测试用)
 subscriptions:
   # 示例：测试用的主播
-  - uid: 672328094       # 嘉然今天吃什么
+  - uid: 672328094 # 嘉然今天吃什么
     name: "嘉然"
     targets:
       - type: group
-        id: 123456789    # 替换为你的测试群号
+        id: 123456789 # 替换为你的测试群号
     features:
       live_start: true
       live_end: true

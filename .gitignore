@@ -1,3 +1,4 @@
-bililive.exe
 configs/config.yaml
 data/bililive.db
+bilibeacon.exe
+configs/cookies.txt

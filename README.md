@@ -95,7 +95,7 @@ vim configs/config.yaml
 
 详细配置项请参考 `configs/config.example.yaml`，核心部分：
 
-- `account`：B 站账号相关 Cookie（用于部分需要身份的接口）
+- `account`：B 站账号相关 Cookie（用于部分需要身份的接口，可直接填三项或提供 `cookie_file` 读取 Netscape 导出，如 cookiesl.txt）
 - `push`：推送适配器与目标配置（OneBot / Webhook）
 - `storage`：SQLite 或 Valkey/Redis，用于持久化与锁
 - `check`：动态检测与轮询间隔配置
