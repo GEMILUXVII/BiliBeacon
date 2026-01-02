@@ -73,6 +73,17 @@ func (m *Manager) Start() error {
 		return nil
 	}
 
+	// stopCh 在 Stop 后会被关闭，这里重新创建以支持重启
+	if m.stopCh == nil {
+		m.stopCh = make(chan struct{})
+	} else {
+		select {
+		case <-m.stopCh:
+			m.stopCh = make(chan struct{})
+		default:
+		}
+	}
+
 	// 为每个订阅创建监控器
 	for _, sub := range m.cfg.Subscriptions {
 		monitor := &RoomMonitor{
@@ -128,6 +139,25 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 	maxBackoff := 60 * time.Second
 	randSrc := rand.New(rand.NewSource(time.Now().UnixNano()))
 
+	refreshConn := func() (int64, string, string, int64, error) {
+		roomInfo, err := m.apiClient.GetRoomInfoByUID(monitor.UID)
+		if err != nil {
+			return 0, "", "", 0, err
+		}
+		monitor.RoomID = roomInfo.RoomID
+		monitor.isLive = roomInfo.LiveStatus == 1
+
+		serverInfo, err := m.apiClient.GetDanmakuServer(monitor.RoomID)
+		if err != nil {
+			return 0, "", "", 0, err
+		}
+		if len(serverInfo.HostList) == 0 {
+			return 0, "", "", 0, fmt.Errorf("弹幕服务器列表为空 (RoomID=%d)", monitor.RoomID)
+		}
+		picked := serverInfo.HostList[randSrc.Intn(len(serverInfo.HostList))].Host
+		return monitor.RoomID, serverInfo.Token, picked, monitor.UID, nil
+	}
+
 	for {
 		select {
 		case <-m.stopCh:
@@ -135,30 +165,10 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		default:
 		}
 
-		// 1. 获取直播间房间号
-		roomInfo, err := m.apiClient.GetRoomInfoByUID(monitor.UID)
+		roomID, token, wsHost, uid, err := refreshConn()
 		if err != nil {
 			jitter := jitterDuration(backoff, randSrc)
-			log.Printf("获取直播间信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, jitter)
-			time.Sleep(jitter)
-			if backoff < maxBackoff {
-				backoff *= 2
-				if backoff > maxBackoff {
-					backoff = maxBackoff
-				}
-			}
-			continue
-		}
-		monitor.RoomID = roomInfo.RoomID
-		monitor.isLive = roomInfo.LiveStatus == 1
-
-		log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%d", monitor.UID, monitor.RoomID, roomInfo.LiveStatus)
-
-		// 2. 获取弹幕服务器配置
-		serverInfo, err := m.apiClient.GetDanmakuServer(monitor.RoomID)
-		if err != nil {
-			jitter := jitterDuration(backoff, randSrc)
-			log.Printf("获取弹幕服务器失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, jitter)
+			log.Printf("获取直播间连接信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, jitter)
 			time.Sleep(jitter)
 			if backoff < maxBackoff {
 				backoff *= 2
@@ -169,22 +179,11 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			continue
 		}
 
-		if len(serverInfo.HostList) == 0 {
-			jitter := jitterDuration(backoff, randSrc)
-			log.Printf("弹幕服务器列表为空 (RoomID=%d)，%s 后重试", monitor.RoomID, jitter)
-			time.Sleep(jitter)
-			if backoff < maxBackoff {
-				backoff *= 2
-				if backoff > maxBackoff {
-					backoff = maxBackoff
-				}
-			}
-			continue
-		}
+		log.Printf("直播间信息: UID=%d, RoomID=%d, 直播状态=%v, 弹幕服务器=%s", monitor.UID, monitor.RoomID, monitor.isLive, wsHost)
 
-		// 3. 建立 WebSocket 连接 (带自动重连)
-		wsHost := serverInfo.HostList[0].Host
-		conn := danmaku.NewReconnectingConnection(monitor.RoomID, serverInfo.Token, wsHost, 0, nil)
+		// 建立 WebSocket 连接 (带自动重连，重连前刷新 token/host)
+		conn := danmaku.NewReconnectingConnection(roomID, token, wsHost, uid, nil)
+		conn.SetRefreshFunc(refreshConn)
 
 		// 注册事件处理器
 		conn.On(danmaku.EventDanmaku, func(event interface{}) {

@@ -31,6 +31,8 @@ type ReconnectingConnection struct {
 	UID    int64
 	Config *ReconnectConfig
 
+	refreshFn func() (int64, string, string, int64, error)
+
 	conn      *Connection
 	handlers  map[EventType][]EventHandler
 	mu        sync.RWMutex
@@ -54,6 +56,13 @@ func NewReconnectingConnection(roomID int64, token, wsHost string, uid int64, co
 		stopCh:   make(chan struct{}),
 		doneCh:   make(chan struct{}),
 	}
+}
+
+// SetRefreshFunc 设置重连前的刷新函数，用于获取最新的 token/host
+func (rc *ReconnectingConnection) SetRefreshFunc(fn func() (int64, string, string, int64, error)) {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	rc.refreshFn = fn
 }
 
 // On 注册事件处理器
@@ -89,6 +98,36 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 		case <-rc.stopCh:
 			return
 		default:
+		}
+
+		// 每次尝试前刷新 token/host，确保重连使用最新配置
+		rc.mu.RLock()
+		refresh := rc.refreshFn
+		rc.mu.RUnlock()
+		if refresh != nil {
+			roomID, token, wsHost, uid, err := refresh()
+			if err != nil || token == "" || wsHost == "" {
+				log.Printf("刷新弹幕连接配置失败 (房间 %d, 重试 %d): %v", rc.RoomID, retries, err)
+				retries++
+				if rc.Config.MaxRetries > 0 && retries >= rc.Config.MaxRetries {
+					log.Printf("达到最大重试次数 (房间 %d)", rc.RoomID)
+					return
+				}
+				select {
+				case <-rc.stopCh:
+					return
+				case <-time.After(delay):
+				}
+				delay = time.Duration(float64(delay) * rc.Config.BackoffFactor)
+				if delay > rc.Config.MaxDelay {
+					delay = rc.Config.MaxDelay
+				}
+				continue
+			}
+			rc.RoomID = roomID
+			rc.Token = token
+			rc.WSHost = wsHost
+			rc.UID = uid
 		}
 
 		// 创建新连接

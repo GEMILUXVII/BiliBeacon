@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -141,15 +142,39 @@ func (s *DynamicScheduler) checkAllUsers() {
 			continue
 		}
 
+		lockHeld := false
+		lockTTL := time.Duration(s.cfg.Check.DynamicInterval*2) * time.Second
+		if lockTTL < 15*time.Second {
+			lockTTL = 15 * time.Second
+		}
+		if s.storage != nil {
+			lockKey := fmt.Sprintf("dynamic:lock:%d", sub.UID)
+			lockHeld = s.storage.TryLock(lockKey, lockTTL)
+			if !lockHeld {
+				continue
+			}
+		}
+
 		// 检测单个用户
 		newDynamics := s.checkUser(sub.UID)
 		if len(newDynamics) == 0 {
+			if lockHeld && s.storage != nil {
+				s.storage.Unlock(fmt.Sprintf("dynamic:lock:%d", sub.UID))
+			}
 			continue
 		}
 
 		// 发送新动态通知
 		for _, dynamic := range newDynamics {
-			s.sendDynamicNotification(sub, dynamic)
+			if err := s.sendDynamicNotification(sub, dynamic); err != nil {
+				log.Printf("发送动态通知失败 UID=%d DynamicID=%s: %v", sub.UID, dynamic.IDStr, err)
+				break
+			}
+			s.commitLastDynamicID(sub.UID, dynamic.IDStr)
+		}
+
+		if lockHeld && s.storage != nil {
+			s.storage.Unlock(fmt.Sprintf("dynamic:lock:%d", sub.UID))
 		}
 	}
 }
@@ -194,16 +219,7 @@ func (s *DynamicScheduler) checkUser(uid int64) []*api.DynamicItem {
 		newDynamics = append(newDynamics, item)
 	}
 
-	// 更新最新动态ID
 	if len(newDynamics) > 0 {
-		s.mu.Lock()
-		s.lastDynamicIDs[uid] = result.Items[0].IDStr
-		s.mu.Unlock()
-		if s.storage != nil {
-			if err := s.storage.SetLastDynamicID(uid, result.Items[0].IDStr); err != nil {
-				log.Printf("写入动态ID缓存失败 UID=%d: %v", uid, err)
-			}
-		}
 		log.Printf("检测到用户 %d 有 %d 条新动态", uid, len(newDynamics))
 	}
 
@@ -216,7 +232,7 @@ func (s *DynamicScheduler) checkUser(uid int64) []*api.DynamicItem {
 }
 
 // sendDynamicNotification 发送动态通知
-func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dynamic *api.DynamicItem) {
+func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dynamic *api.DynamicItem) error {
 	log.Printf("发送动态通知: UID=%d, DynamicID=%s, Type=%s",
 		sub.UID, dynamic.IDStr, dynamic.Type)
 
@@ -249,12 +265,11 @@ func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dyna
 	imgBytes, err := draw.DrawDynamicCard(cardData, nil)
 	if err != nil {
 		log.Printf("绘制动态卡片失败: %v", err)
-		// 回退到文本
-		s.sendTextNotification(sub, dynamic, typeStr, content)
-		return
+		return s.sendTextNotification(sub, dynamic, typeStr, content)
 	}
 
 	// 发送图片通知
+	var sendErr error
 	for _, target := range sub.Targets {
 		t := pusher.Target{Type: target.Type, ID: target.ID}
 		msgs := []pusher.Message{
@@ -262,13 +277,17 @@ func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dyna
 			pusher.NewTextMessage("https://t.bilibili.com/" + dynamic.IDStr),
 		}
 		if err := s.pusher.SendMessages(t, msgs); err != nil {
-			log.Printf("发送动态通知失败: %v", err)
+			if sendErr == nil {
+				sendErr = err
+			}
 		}
 	}
+
+	return sendErr
 }
 
 // sendTextNotification 发送文本动态通知
-func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic *api.DynamicItem, typeStr, content string) {
+func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic *api.DynamicItem, typeStr, content string) error {
 	author := dynamic.Modules.ModuleAuthor
 
 	// 限制内容长度
@@ -282,10 +301,27 @@ func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic
 	}
 	text += "https://t.bilibili.com/" + dynamic.IDStr
 
+	var sendErr error
 	for _, target := range sub.Targets {
 		t := pusher.Target{Type: target.Type, ID: target.ID}
 		if err := s.pusher.SendText(t, text); err != nil {
-			log.Printf("发送动态文本通知失败: %v", err)
+			if sendErr == nil {
+				sendErr = err
+			}
+		}
+	}
+
+	return sendErr
+}
+
+// commitLastDynamicID 在推送成功后提交偏移，避免丢消息
+func (s *DynamicScheduler) commitLastDynamicID(uid int64, dynamicID string) {
+	s.mu.Lock()
+	s.lastDynamicIDs[uid] = dynamicID
+	s.mu.Unlock()
+	if s.storage != nil {
+		if err := s.storage.SetLastDynamicID(uid, dynamicID); err != nil {
+			log.Printf("写入动态ID缓存失败 UID=%d: %v", uid, err)
 		}
 	}
 }
