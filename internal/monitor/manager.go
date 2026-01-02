@@ -326,13 +326,17 @@ func (m *Manager) handleGuard(monitor *RoomMonitor, event *danmaku.GuardEvent) {
 
 // handleLiveStart 处理开播事件
 func (m *Manager) handleLiveStart(monitor *RoomMonitor, event *danmaku.LiveStartEvent) {
-	log.Printf("开播: UID=%d, RoomID=%d", monitor.UID, monitor.RoomID)
-
 	monitor.mu.Lock()
+	if monitor.isLive {
+		monitor.mu.Unlock()
+		return // 已标记开播，避免重复推送
+	}
 	monitor.isLive = true
 	monitor.stats.Reset()
 	monitor.stats.StartTime = time.Now().Unix()
 	monitor.mu.Unlock()
+
+	log.Printf("开播: UID=%d, RoomID=%d", monitor.UID, monitor.RoomID)
 
 	// 发送开播通知
 	if monitor.Features.LiveStart {
