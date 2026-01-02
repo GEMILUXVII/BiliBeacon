@@ -12,7 +12,6 @@ import (
 // ValkeyStorage Valkey/Redis 存储
 type ValkeyStorage struct {
 	client *redis.Client
-	ctx    context.Context
 }
 
 // ValkeyConfig Valkey 配置
@@ -30,17 +29,20 @@ func NewValkeyStorage(cfg *ValkeyConfig) (*ValkeyStorage, error) {
 		DB:       cfg.DB,
 	})
 
-	ctx := context.Background()
-
 	// 测试连接
+	ctx := context.Background()
 	if err := client.Ping(ctx).Err(); err != nil {
 		return nil, fmt.Errorf("连接 Valkey 失败: %w", err)
 	}
 
 	return &ValkeyStorage{
 		client: client,
-		ctx:    ctx,
 	}, nil
+}
+
+// ctx 返回用于操作的 context
+func (v *ValkeyStorage) ctx() context.Context {
+	return context.TODO()
 }
 
 // Close 关闭连接
@@ -52,12 +54,12 @@ func (v *ValkeyStorage) Close() error {
 
 // Set 设置键值
 func (v *ValkeyStorage) Set(key, value string, expiration time.Duration) error {
-	return v.client.Set(v.ctx, key, value, expiration).Err()
+	return v.client.Set(v.ctx(), key, value, expiration).Err()
 }
 
 // Get 获取键值
 func (v *ValkeyStorage) Get(key string) (string, error) {
-	val, err := v.client.Get(v.ctx, key).Result()
+	val, err := v.client.Get(v.ctx(), key).Result()
 	if err == redis.Nil {
 		return "", nil
 	}
@@ -84,12 +86,12 @@ func (v *ValkeyStorage) GetJSON(key string, dest interface{}) error {
 
 // Delete 删除键
 func (v *ValkeyStorage) Delete(keys ...string) error {
-	return v.client.Del(v.ctx, keys...).Err()
+	return v.client.Del(v.ctx(), keys...).Err()
 }
 
 // Exists 检查键是否存在
 func (v *ValkeyStorage) Exists(key string) (bool, error) {
-	n, err := v.client.Exists(v.ctx, key).Result()
+	n, err := v.client.Exists(v.ctx(), key).Result()
 	return n > 0, err
 }
 
@@ -156,7 +158,7 @@ func (v *ValkeyStorage) GetLiveStats(uid int64) (*LiveStatsCache, error) {
 // IncrDanmakuCount 增加弹幕计数
 func (v *ValkeyStorage) IncrDanmakuCount(uid int64) error {
 	key := fmt.Sprintf(keyLiveStats, uid)
-	return v.client.HIncrBy(v.ctx, key, "danmaku_count", 1).Err()
+	return v.client.HIncrBy(v.ctx(), key, "danmaku_count", 1).Err()
 }
 
 // ========== 动态缓存 ==========
@@ -180,17 +182,18 @@ func (v *ValkeyStorage) PushDanmaku(uid int64, text string) error {
 	key := fmt.Sprintf(keyDanmakuList, uid)
 	// 限制列表长度，保留最近10000条
 	pipe := v.client.Pipeline()
-	pipe.LPush(v.ctx, key, text)
-	pipe.LTrim(v.ctx, key, 0, 9999)
-	pipe.Expire(v.ctx, key, 24*time.Hour)
-	_, err := pipe.Exec(v.ctx)
+	ctx := v.ctx()
+	pipe.LPush(ctx, key, text)
+	pipe.LTrim(ctx, key, 0, 9999)
+	pipe.Expire(ctx, key, 24*time.Hour)
+	_, err := pipe.Exec(ctx)
 	return err
 }
 
 // GetDanmakuList 获取弹幕列表
 func (v *ValkeyStorage) GetDanmakuList(uid int64, limit int64) ([]string, error) {
 	key := fmt.Sprintf(keyDanmakuList, uid)
-	return v.client.LRange(v.ctx, key, 0, limit-1).Result()
+	return v.client.LRange(v.ctx(), key, 0, limit-1).Result()
 }
 
 // ClearDanmakuList 清空弹幕列表
@@ -203,7 +206,7 @@ func (v *ValkeyStorage) ClearDanmakuList(uid int64) error {
 
 // TryLock 尝试获取锁
 func (v *ValkeyStorage) TryLock(key string, ttl time.Duration) (bool, error) {
-	return v.client.SetNX(v.ctx, "lock:"+key, "1", ttl).Result()
+	return v.client.SetNX(v.ctx(), "lock:"+key, "1", ttl).Result()
 }
 
 // Unlock 释放锁

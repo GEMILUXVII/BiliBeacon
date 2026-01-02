@@ -30,6 +30,8 @@ type ServerConfig struct {
 	Enable bool `yaml:"enable"`
 	// 监听端口
 	Port int `yaml:"port"`
+	// API Key (用于认证，留空则不启用认证)
+	APIKey string `yaml:"api_key"`
 }
 
 // AccountConfig B站账号配置

@@ -53,20 +53,7 @@ type LiveStats struct {
 }
 
 // NewManager 创建监控管理器
-func NewManager(cfg *config.Config) *Manager {
-	// 创建 API 客户端
-	apiClient := api.NewClient(cfg.Account.SESSDATA, cfg.Account.BiliJct, cfg.Account.Buvid3)
-
-	// 创建推送器
-	var p pusher.Pusher
-	switch cfg.Push.Type {
-	case "onebot":
-		p = pusher.NewOneBotPusher(cfg.Push.OneBot.HTTPEndpoint, cfg.Push.OneBot.AccessToken)
-	default:
-		log.Printf("警告: 未知的推送类型 %s, 使用 OneBot", cfg.Push.Type)
-		p = pusher.NewOneBotPusher(cfg.Push.OneBot.HTTPEndpoint, cfg.Push.OneBot.AccessToken)
-	}
-
+func NewManager(cfg *config.Config, apiClient *api.Client, p pusher.Pusher) *Manager {
 	return &Manager{
 		cfg:       cfg,
 		apiClient: apiClient,
@@ -200,6 +187,13 @@ func (m *Manager) handleDanmaku(monitor *RoomMonitor, event *danmaku.DanmakuEven
 
 	monitor.stats.DanmakuCount++
 	monitor.stats.DanmakuUsers[event.UID]++
+
+	// 限制弹幕文本数量，防止内存泄漏
+	const maxDanmakuTexts = 10000
+	if len(monitor.stats.DanmakuTexts) >= maxDanmakuTexts {
+		// 保留后半部分，丢弃旧数据
+		monitor.stats.DanmakuTexts = monitor.stats.DanmakuTexts[maxDanmakuTexts/2:]
+	}
 	monitor.stats.DanmakuTexts = append(monitor.stats.DanmakuTexts, event.Content)
 }
 

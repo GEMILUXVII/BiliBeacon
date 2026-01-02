@@ -38,7 +38,7 @@ func main() {
 	}
 
 	// 创建监控管理器 (直播弹幕)
-	mgr := monitor.NewManager(cfg)
+	mgr := monitor.NewManager(cfg, apiClient, p)
 
 	// 创建动态检测调度器
 	dynamicScheduler := monitor.NewDynamicScheduler(cfg, apiClient, p)

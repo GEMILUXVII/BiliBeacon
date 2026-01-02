@@ -44,15 +44,24 @@ image:
 
 # 存储配置
 storage:
-  # 存储类型: sqlite (零依赖), redis (高性能)
+  # 存储类型: sqlite (零依赖), redis/valkey (高性能)
   type: "sqlite"
   # SQLite 数据库路径
   sqlite_path: "data/bililive.db"
-  # Redis 配置 (当 type 为 redis 时使用)
+  # Redis/Valkey 配置 (当 type 为 redis 时使用)
   redis:
     addr: "127.0.0.1:6379"
     password: ""
     db: 0
+
+# HTTP API 服务器配置
+server:
+  # 是否启用
+  enable: false
+  # 监听端口
+  port: 8080
+  # API Key (留空则不启用认证，建议生产环境设置)
+  api_key: ""
 
 # 订阅列表
 subscriptions:
