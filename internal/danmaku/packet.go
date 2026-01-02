@@ -55,12 +55,28 @@ func EncodePacket(op uint32, body []byte) []byte {
 	packetLen := uint32(HeaderLength + len(body))
 	buf := new(bytes.Buffer)
 
-	binary.Write(buf, binary.BigEndian, packetLen)
-	binary.Write(buf, binary.BigEndian, uint16(HeaderLength))
-	binary.Write(buf, binary.BigEndian, uint16(ProtocolNormal))
-	binary.Write(buf, binary.BigEndian, op)
-	binary.Write(buf, binary.BigEndian, uint32(1))
-	buf.Write(body)
+	write := func(v interface{}) error {
+		return binary.Write(buf, binary.BigEndian, v)
+	}
+
+	if err := write(packetLen); err != nil {
+		return nil
+	}
+	if err := write(uint16(HeaderLength)); err != nil {
+		return nil
+	}
+	if err := write(uint16(ProtocolNormal)); err != nil {
+		return nil
+	}
+	if err := write(op); err != nil {
+		return nil
+	}
+	if err := write(uint32(1)); err != nil {
+		return nil
+	}
+	if _, err := buf.Write(body); err != nil {
+		return nil
+	}
 
 	return buf.Bytes()
 }
@@ -93,11 +109,21 @@ func DecodePackets(data []byte) ([]*Packet, error) {
 		packet := &Packet{}
 
 		// 读取头部
-		binary.Read(reader, binary.BigEndian, &packet.PacketLength)
-		binary.Read(reader, binary.BigEndian, &packet.HeaderLength)
-		binary.Read(reader, binary.BigEndian, &packet.ProtocolVer)
-		binary.Read(reader, binary.BigEndian, &packet.Operation)
-		binary.Read(reader, binary.BigEndian, &packet.SequenceID)
+		if err := binary.Read(reader, binary.BigEndian, &packet.PacketLength); err != nil {
+			return nil, fmt.Errorf("读取包长度失败: %w", err)
+		}
+		if err := binary.Read(reader, binary.BigEndian, &packet.HeaderLength); err != nil {
+			return nil, fmt.Errorf("读取头长度失败: %w", err)
+		}
+		if err := binary.Read(reader, binary.BigEndian, &packet.ProtocolVer); err != nil {
+			return nil, fmt.Errorf("读取协议版本失败: %w", err)
+		}
+		if err := binary.Read(reader, binary.BigEndian, &packet.Operation); err != nil {
+			return nil, fmt.Errorf("读取操作码失败: %w", err)
+		}
+		if err := binary.Read(reader, binary.BigEndian, &packet.SequenceID); err != nil {
+			return nil, fmt.Errorf("读取序列号失败: %w", err)
+		}
 
 		// 读取数据体
 		bodyLen := int(packet.PacketLength - uint32(packet.HeaderLength))
@@ -105,7 +131,9 @@ func DecodePackets(data []byte) ([]*Packet, error) {
 			break
 		}
 		packet.Body = make([]byte, bodyLen)
-		reader.Read(packet.Body)
+		if _, err := reader.Read(packet.Body); err != nil {
+			return nil, fmt.Errorf("读取包体失败: %w", err)
+		}
 
 		// 解压缩
 		switch packet.ProtocolVer {

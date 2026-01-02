@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -25,7 +26,7 @@ type Server struct {
 type APIHandlers interface {
 	GetStatus() *StatusResponse
 	GetRooms() []*RoomInfo
-	AddRoom(uid int64, name string) error
+	AddRoom(uid int64, name string, targets []config.PushTarget, features config.FeatureConfig) error
 	RemoveRoom(uid int64) error
 }
 
@@ -113,6 +114,11 @@ func (s *Server) setupRoutes() {
 
 // Start 启动服务器
 func (s *Server) Start() error {
+	ln, err := net.Listen("tcp", s.addr)
+	if err != nil {
+		return err
+	}
+
 	s.server = &http.Server{
 		Addr:         s.addr,
 		Handler:      s.loggingMiddleware(s.mux),
@@ -122,7 +128,7 @@ func (s *Server) Start() error {
 
 	log.Printf("HTTP API 服务器已启动: %s (认证: %v)", s.addr, s.cfg.Server.APIKey != "")
 	go func() {
-		if err := s.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := s.server.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("HTTP 服务器错误: %v", err)
 		}
 	}()
@@ -179,8 +185,10 @@ func (s *Server) handleAddRoom(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		UID  int64  `json:"uid"`
-		Name string `json:"name"`
+		UID      int64                 `json:"uid"`
+		Name     string                `json:"name"`
+		Targets  []config.PushTarget   `json:"targets"`
+		Features *config.FeatureConfig `json:"features"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -193,7 +201,28 @@ func (s *Server) handleAddRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.handlers.AddRoom(req.UID, req.Name); err != nil {
+	if len(req.Targets) == 0 {
+		s.jsonError(w, http.StatusBadRequest, "targets is required")
+		return
+	}
+
+	for _, t := range req.Targets {
+		if t.Type != "group" && t.Type != "private" {
+			s.jsonError(w, http.StatusBadRequest, "invalid target type")
+			return
+		}
+		if t.ID == 0 {
+			s.jsonError(w, http.StatusBadRequest, "target id is required")
+			return
+		}
+	}
+
+	features := config.FeatureConfig{}
+	if req.Features != nil {
+		features = *req.Features
+	}
+
+	if err := s.handlers.AddRoom(req.UID, req.Name, req.Targets, features); err != nil {
 		s.jsonError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -235,26 +264,32 @@ func (s *Server) handleRemoveRoom(w http.ResponseWriter, r *http.Request) {
 // handleHealth 健康检查
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("OK"))
+	if _, err := w.Write([]byte("OK")); err != nil {
+		log.Printf("health write failed: %v", err)
+	}
 }
 
 // jsonSuccess 发送成功响应
 func (s *Server) jsonSuccess(w http.ResponseWriter, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(APIResponse{
+	if err := json.NewEncoder(w).Encode(APIResponse{
 		Code:    0,
 		Message: "ok",
 		Data:    data,
-	})
+	}); err != nil {
+		log.Printf("json success encode failed: %v", err)
+	}
 }
 
 // jsonError 发送错误响应
 func (s *Server) jsonError(w http.ResponseWriter, httpStatus int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(httpStatus)
-	json.NewEncoder(w).Encode(APIResponse{
+	if err := json.NewEncoder(w).Encode(APIResponse{
 		Code:    httpStatus,
 		Message: message,
-	})
+	}); err != nil {
+		log.Printf("json error encode failed: %v", err)
+	}
 }

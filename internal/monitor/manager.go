@@ -292,7 +292,9 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 			monitor.Name, event.Title, monitor.RoomID)
 		for _, target := range monitor.Targets {
 			t := pusher.Target{Type: target.Type, ID: target.ID}
-			m.pusher.SendText(t, text)
+			if err := m.pusher.SendText(t, text); err != nil {
+				log.Printf("发送开播文本通知失败: %v", err)
+			}
 		}
 		return
 	}
@@ -387,7 +389,9 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 
 		for _, target := range monitor.Targets {
 			t := pusher.Target{Type: target.Type, ID: target.ID}
-			m.pusher.SendText(t, text)
+			if err := m.pusher.SendText(t, text); err != nil {
+				log.Printf("发送直播报告文本失败: %v", err)
+			}
 		}
 		return
 	}
@@ -453,7 +457,7 @@ func (m *Manager) GetRooms() []*RoomStatus {
 }
 
 // AddRoom 动态添加监控房间
-func (m *Manager) AddRoom(uid int64, name string) error {
+func (m *Manager) AddRoom(uid int64, name string, targets []config.PushTarget, features config.FeatureConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -461,15 +465,18 @@ func (m *Manager) AddRoom(uid int64, name string) error {
 		return fmt.Errorf("房间已存在: UID=%d", uid)
 	}
 
+	// 如果未显式提供功能开关，则沿用默认值
+	if !features.LiveStart && !features.LiveEnd && !features.LiveReport && !features.Dynamic {
+		atAll := features.AtAll
+		features = config.FeatureConfig{LiveStart: true, LiveEnd: true, LiveReport: true, AtAll: atAll}
+	}
+
 	monitor := &RoomMonitor{
-		UID:   uid,
-		Name:  name,
-		stats: newLiveStats(),
-		Features: config.FeatureConfig{
-			LiveStart:  true,
-			LiveEnd:    true,
-			LiveReport: true,
-		},
+		UID:      uid,
+		Name:     name,
+		Targets:  targets,
+		stats:    newLiveStats(),
+		Features: features,
 	}
 	m.rooms[uid] = monitor
 

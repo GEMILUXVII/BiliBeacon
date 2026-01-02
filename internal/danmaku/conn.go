@@ -109,7 +109,10 @@ func (c *Connection) readLoop() {
 		}
 
 		// 设置读取超时
-		c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		if err := c.conn.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
+			log.Printf("设置读取超时失败 (房间 %d): %v", c.RoomID, err)
+			return
+		}
 
 		_, data, err := c.conn.ReadMessage()
 		if err != nil {
@@ -325,8 +328,17 @@ func (c *Connection) handleGuard(msg map[string]interface{}) {
 func (c *Connection) handleLiveStart(msg map[string]interface{}) {
 	c.IsLive = true
 
+	// LIVE 消息里通常携带标题/封面/分区信息，尽量解析出来以便下游渲染
+	data, _ := msg["data"].(map[string]interface{})
+	title, _ := data["title"].(string)
+	cover, _ := data["cover"].(string)
+	areaName, _ := data["area_name"].(string)
+
 	event := &LiveStartEvent{
 		RoomID:    c.RoomID,
+		Title:     title,
+		Cover:     cover,
+		AreaName:  areaName,
 		Timestamp: time.Now(),
 	}
 

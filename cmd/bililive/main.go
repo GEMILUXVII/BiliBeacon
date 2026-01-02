@@ -60,7 +60,7 @@ func main() {
 	// 启动 HTTP API 服务器 (如果启用)
 	var apiServer *server.Server
 	if cfg.Server.Enable {
-		apiServer = server.NewServer(cfg, &APIAdapter{mgr: mgr, startTime: startTime})
+		apiServer = server.NewServer(cfg, &APIAdapter{cfg: cfg, mgr: mgr, startTime: startTime})
 		if err := apiServer.Start(); err != nil {
 			log.Printf("HTTP API 服务器启动失败: %v", err)
 		}
@@ -88,13 +88,16 @@ func main() {
 	dynamicScheduler.Stop()
 	mgr.Stop()
 	if apiServer != nil {
-		apiServer.Stop()
+		if err := apiServer.Stop(); err != nil {
+			log.Printf("HTTP API 服务器停止异常: %v", err)
+		}
 	}
 	log.Println("已退出")
 }
 
 // APIAdapter 适配器，实现 server.APIHandlers 接口
 type APIAdapter struct {
+	cfg       *config.Config
 	mgr       *monitor.Manager
 	startTime time.Time
 }
@@ -109,12 +112,22 @@ func (a *APIAdapter) GetStatus() *server.StatusResponse {
 		}
 	}
 
+	dynamicSubs := 0
+	if a.cfg != nil {
+		for _, sub := range a.cfg.Subscriptions {
+			if sub.Features.Dynamic {
+				dynamicSubs++
+			}
+		}
+	}
+
 	return &server.StatusResponse{
-		Version:   "1.0.0",
-		Uptime:    int64(time.Since(a.startTime).Seconds()),
-		StartTime: a.startTime,
-		RoomCount: len(rooms),
-		LiveCount: liveCount,
+		Version:     "1.0.0",
+		Uptime:      int64(time.Since(a.startTime).Seconds()),
+		StartTime:   a.startTime,
+		RoomCount:   len(rooms),
+		LiveCount:   liveCount,
+		DynamicSubs: dynamicSubs,
 	}
 }
 
@@ -135,8 +148,8 @@ func (a *APIAdapter) GetRooms() []*server.RoomInfo {
 }
 
 // AddRoom 添加房间
-func (a *APIAdapter) AddRoom(uid int64, name string) error {
-	return a.mgr.AddRoom(uid, name)
+func (a *APIAdapter) AddRoom(uid int64, name string, targets []config.PushTarget, features config.FeatureConfig) error {
+	return a.mgr.AddRoom(uid, name, targets, features)
 }
 
 // RemoveRoom 移除房间

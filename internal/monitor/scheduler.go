@@ -44,6 +44,15 @@ func (s *DynamicScheduler) Start() error {
 		s.mu.Unlock()
 		return nil
 	}
+	if s.stopCh == nil {
+		s.stopCh = make(chan struct{})
+	} else {
+		select {
+		case <-s.stopCh:
+			s.stopCh = make(chan struct{})
+		default:
+		}
+	}
 	s.running = true
 	s.mu.Unlock()
 
@@ -95,7 +104,12 @@ func (s *DynamicScheduler) Stop() {
 		return
 	}
 
-	close(s.stopCh)
+	select {
+	case <-s.stopCh:
+		// already closed
+	default:
+		close(s.stopCh)
+	}
 	s.running = false
 	log.Println("动态检测调度器已停止")
 }
@@ -154,6 +168,19 @@ func (s *DynamicScheduler) checkUser(uid int64) []*api.DynamicItem {
 	}
 
 	if len(result.Items) == 0 {
+		return nil
+	}
+
+	// 缺少基线时先记录最新一条，避免把历史全部推送
+	if lastID == "" {
+		s.mu.Lock()
+		s.lastDynamicIDs[uid] = result.Items[0].IDStr
+		s.mu.Unlock()
+		if s.storage != nil {
+			if err := s.storage.SetLastDynamicID(uid, result.Items[0].IDStr); err != nil {
+				log.Printf("写入动态ID缓存失败 UID=%d: %v", uid, err)
+			}
+		}
 		return nil
 	}
 

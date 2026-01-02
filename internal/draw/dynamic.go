@@ -3,7 +3,6 @@ package draw
 import (
 	"bytes"
 	"fmt"
-	"image"
 	"image/color"
 	"image/png"
 	"sort"
@@ -181,12 +180,6 @@ func wrapText(text string, maxChars int) []string {
 	}
 
 	return lines
-}
-
-// createSolidImage 创建纯色图片
-func createSolidImage(c image.Image) image.Image {
-	// 返回颜色本身 (类型断言用于主题色)
-	return c
 }
 
 // LiveReportData 直播报告数据

@@ -31,13 +31,12 @@ type ReconnectingConnection struct {
 	UID    int64
 	Config *ReconnectConfig
 
-	conn         *Connection
-	handlers     map[EventType][]EventHandler
-	mu           sync.RWMutex
-	stopCh       chan struct{}
-	doneCh       chan struct{}
-	reconnecting bool
-	connected    bool
+	conn      *Connection
+	handlers  map[EventType][]EventHandler
+	mu        sync.RWMutex
+	stopCh    chan struct{}
+	doneCh    chan struct{}
+	connected bool
 }
 
 // NewReconnectingConnection 创建带重连的连接

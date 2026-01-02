@@ -117,7 +117,9 @@ func (h *HybridStorage) GetLiveStatus(uid int64) (*LiveStatusCache, error) {
 // PushDanmaku 添加弹幕 (写入缓存)
 func (h *HybridStorage) PushDanmaku(uid int64, text string) {
 	if h.cache != nil {
-		h.cache.PushDanmaku(uid, text)
+		if err := h.cache.PushDanmaku(uid, text); err != nil {
+			log.Printf("PushDanmaku cache error: %v", err)
+		}
 	}
 }
 
@@ -132,7 +134,9 @@ func (h *HybridStorage) GetDanmakuList(uid int64, limit int64) ([]string, error)
 // ClearDanmakuList 清空弹幕列表
 func (h *HybridStorage) ClearDanmakuList(uid int64) {
 	if h.cache != nil {
-		h.cache.ClearDanmakuList(uid)
+		if err := h.cache.ClearDanmakuList(uid); err != nil {
+			log.Printf("ClearDanmakuList cache error: %v", err)
+		}
 	}
 }
 
@@ -201,6 +205,8 @@ func (h *HybridStorage) TryLock(key string, ttl time.Duration) bool {
 // Unlock 释放锁
 func (h *HybridStorage) Unlock(key string) {
 	if h.cache != nil {
-		h.cache.Unlock(key)
+		if err := h.cache.Unlock(key); err != nil {
+			log.Printf("unlock cache error: %v", err)
+		}
 	}
 }
