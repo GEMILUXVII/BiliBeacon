@@ -382,8 +382,9 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 	// 生成词云
 	var wordCloudImg []byte
 	if len(stats.DanmakuTexts) > 0 && m.cfg.Image.EnableWordCloud {
+		wcCfg := &draw.WordCloudConfig{FontPath: m.cfg.Image.FontPath}
 		var err error
-		wordCloudImg, err = draw.GenerateWordCloudFromTexts(stats.DanmakuTexts, nil)
+		wordCloudImg, err = draw.GenerateWordCloudFromTexts(stats.DanmakuTexts, wcCfg)
 		if err != nil {
 			log.Printf("生成词云失败: %v", err)
 		}
@@ -504,12 +505,20 @@ func (m *Manager) GetRooms() []*RoomStatus {
 
 	rooms := make([]*RoomStatus, 0, len(m.rooms))
 	for _, monitor := range m.rooms {
+		monitor.mu.Lock()
+		isLive := monitor.isLive
+		roomID := monitor.RoomID
+		name := monitor.Name
+		connected := monitor.conn != nil && monitor.conn.IsConnected()
+		uid := monitor.UID
+		monitor.mu.Unlock()
+
 		rooms = append(rooms, &RoomStatus{
-			UID:       monitor.UID,
-			RoomID:    monitor.RoomID,
-			Name:      monitor.Name,
-			IsLive:    monitor.isLive,
-			Connected: monitor.conn != nil && monitor.conn.IsConnected(),
+			UID:       uid,
+			RoomID:    roomID,
+			Name:      name,
+			IsLive:    isLive,
+			Connected: connected,
 		})
 	}
 	return rooms

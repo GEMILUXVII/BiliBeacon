@@ -7,8 +7,11 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
+
+const maxImageBytes = 5 * 1024 * 1024 // 5MB 防御性限制
 
 // LiveCardData 直播卡片数据
 type LiveCardData struct {
@@ -205,7 +208,18 @@ func loadImageFromURL(url string) (image.Image, error) {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
-	return decodeImage(resp.Body)
+	// 基本内容校验，避免非图片或过大的响应
+	if ct := resp.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(strings.ToLower(ct), "image/") {
+		return nil, fmt.Errorf("unsupported content type: %s", ct)
+	}
+	if clen := resp.ContentLength; clen > 0 && clen > maxImageBytes {
+		return nil, fmt.Errorf("image too large: %d bytes", clen)
+	}
+
+	reader := io.Reader(resp.Body)
+	reader = io.LimitReader(reader, maxImageBytes)
+
+	return decodeImage(reader)
 }
 
 // decodeImage 解码图片

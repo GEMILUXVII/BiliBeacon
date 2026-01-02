@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -50,9 +51,7 @@ type WordItem struct {
 
 // GenerateWordCloud 生成词云图片
 func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
-	if cfg == nil {
-		cfg = DefaultWordCloudConfig
-	}
+	cfg = normalizeConfig(cfg)
 
 	if len(words) == 0 {
 		return nil, nil
@@ -84,6 +83,8 @@ func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
 	// 加载字体 (使用系统默认)
 	// TODO: 支持自定义字体
 
+	fontPaths := candidateFonts(cfg)
+
 	for i, word := range words {
 		if word.Text == "" {
 			continue
@@ -97,12 +98,9 @@ func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
 		wordColor := cfg.Colors[i%len(cfg.Colors)]
 		ctx.SetColor(wordColor)
 
-		// 尝试放置词
-		if err := ctx.LoadFontFace("C:\\Windows\\Fonts\\msyh.ttc", fontSize); err != nil {
-			// 尝试备用字体
-			if err := ctx.LoadFontFace("C:\\Windows\\Fonts\\simhei.ttf", fontSize); err != nil {
-				continue
-			}
+		// 尝试加载字体，失败则报错退出
+		if err := loadFontFace(ctx, fontPaths, fontSize); err != nil {
+			return nil, err
 		}
 
 		tw, th := ctx.MeasureString(word.Text)
@@ -274,4 +272,62 @@ func ShuffleColors(colors []color.Color) []color.Color {
 		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
 	})
 	return shuffled
+}
+
+// normalizeConfig 填充缺省配置
+func normalizeConfig(cfg *WordCloudConfig) *WordCloudConfig {
+	if cfg == nil {
+		return DefaultWordCloudConfig
+	}
+
+	out := *cfg
+
+	if out.Width == 0 {
+		out.Width = DefaultWordCloudConfig.Width
+	}
+	if out.Height == 0 {
+		out.Height = DefaultWordCloudConfig.Height
+	}
+	if out.MaxWords == 0 {
+		out.MaxWords = DefaultWordCloudConfig.MaxWords
+	}
+	if out.MinFontSize == 0 {
+		out.MinFontSize = DefaultWordCloudConfig.MinFontSize
+	}
+	if out.MaxFontSize == 0 {
+		out.MaxFontSize = DefaultWordCloudConfig.MaxFontSize
+	}
+	if len(out.Colors) == 0 {
+		out.Colors = DefaultWordCloudConfig.Colors
+	}
+
+	return &out
+}
+
+// candidateFonts 返回可用字体路径的候选列表（按优先级）
+func candidateFonts(cfg *WordCloudConfig) []string {
+	var fonts []string
+	if cfg != nil && cfg.FontPath != "" {
+		fonts = append(fonts, cfg.FontPath)
+	}
+	fonts = append(fonts,
+		"C:\\Windows\\Fonts\\msyh.ttc",
+		"C:\\Windows\\Fonts\\simhei.ttf",
+		"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+	)
+	return fonts
+}
+
+// loadFontFace 依次尝试加载字体
+func loadFontFace(ctx *gg.Context, fontPaths []string, size float64) error {
+	for _, path := range fontPaths {
+		if path == "" {
+			continue
+		}
+		if err := ctx.LoadFontFace(path, size); err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("没有可用的字体，请配置 image.font_path")
 }

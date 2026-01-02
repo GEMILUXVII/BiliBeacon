@@ -184,6 +184,11 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 			conn.Close()
 			return
 		case <-conn.doneCh:
+			// 主动关闭旧连接以释放事件队列和 goroutine
+			conn.Close()
+			rc.mu.Lock()
+			rc.conn = nil
+			rc.mu.Unlock()
 			log.Printf("连接断开 (房间 %d), 准备重连...", rc.RoomID)
 		}
 	}
