@@ -1,0 +1,183 @@
+package danmaku
+
+import (
+	"context"
+	"log"
+	"sync"
+	"time"
+)
+
+// ReconnectConfig 重连配置
+type ReconnectConfig struct {
+	MaxRetries    int           // 最大重试次数，0表示无限
+	InitialDelay  time.Duration // 初始延迟
+	MaxDelay      time.Duration // 最大延迟
+	BackoffFactor float64       // 退避因子
+}
+
+// DefaultReconnectConfig 默认重连配置
+var DefaultReconnectConfig = &ReconnectConfig{
+	MaxRetries:    0, // 无限重试
+	InitialDelay:  1 * time.Second,
+	MaxDelay:      60 * time.Second,
+	BackoffFactor: 2.0,
+}
+
+// ReconnectingConnection 带自动重连的连接
+type ReconnectingConnection struct {
+	RoomID int64
+	Token  string
+	WSHost string
+	UID    int64
+	Config *ReconnectConfig
+
+	conn         *Connection
+	handlers     map[EventType][]EventHandler
+	mu           sync.RWMutex
+	stopCh       chan struct{}
+	doneCh       chan struct{}
+	reconnecting bool
+	connected    bool
+}
+
+// NewReconnectingConnection 创建带重连的连接
+func NewReconnectingConnection(roomID int64, token, wsHost string, uid int64, config *ReconnectConfig) *ReconnectingConnection {
+	if config == nil {
+		config = DefaultReconnectConfig
+	}
+	return &ReconnectingConnection{
+		RoomID:   roomID,
+		Token:    token,
+		WSHost:   wsHost,
+		UID:      uid,
+		Config:   config,
+		handlers: make(map[EventType][]EventHandler),
+		stopCh:   make(chan struct{}),
+		doneCh:   make(chan struct{}),
+	}
+}
+
+// On 注册事件处理器
+func (rc *ReconnectingConnection) On(eventType EventType, handler EventHandler) {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	rc.handlers[eventType] = append(rc.handlers[eventType], handler)
+}
+
+// Connect 建立连接 (带自动重连)
+func (rc *ReconnectingConnection) Connect(ctx context.Context) error {
+	rc.mu.Lock()
+	if rc.connected {
+		rc.mu.Unlock()
+		return nil
+	}
+	rc.connected = true
+	rc.mu.Unlock()
+
+	go rc.connectionLoop(ctx)
+	return nil
+}
+
+// connectionLoop 连接循环
+func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
+	defer close(rc.doneCh)
+
+	retries := 0
+	delay := rc.Config.InitialDelay
+
+	for {
+		select {
+		case <-rc.stopCh:
+			return
+		default:
+		}
+
+		// 创建新连接
+		conn := NewConnection(rc.RoomID, rc.Token, rc.WSHost, rc.UID)
+
+		// 注册事件处理器
+		rc.mu.RLock()
+		for eventType, handlers := range rc.handlers {
+			for _, handler := range handlers {
+				conn.On(eventType, handler)
+			}
+		}
+		rc.mu.RUnlock()
+
+		// 尝试连接
+		connCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err := conn.Connect(connCtx)
+		cancel()
+
+		if err != nil {
+			log.Printf("连接失败 (房间 %d, 重试 %d): %v", rc.RoomID, retries, err)
+			retries++
+
+			// 检查是否达到最大重试次数
+			if rc.Config.MaxRetries > 0 && retries >= rc.Config.MaxRetries {
+				log.Printf("达到最大重试次数 (房间 %d)", rc.RoomID)
+				return
+			}
+
+			// 等待后重试
+			select {
+			case <-rc.stopCh:
+				return
+			case <-time.After(delay):
+			}
+
+			// 增加延迟
+			delay = time.Duration(float64(delay) * rc.Config.BackoffFactor)
+			if delay > rc.Config.MaxDelay {
+				delay = rc.Config.MaxDelay
+			}
+			continue
+		}
+
+		// 连接成功，重置重试计数
+		log.Printf("连接成功 (房间 %d)", rc.RoomID)
+		retries = 0
+		delay = rc.Config.InitialDelay
+		rc.conn = conn
+
+		// 等待连接断开
+		select {
+		case <-rc.stopCh:
+			conn.Close()
+			return
+		case <-conn.doneCh:
+			log.Printf("连接断开 (房间 %d), 准备重连...", rc.RoomID)
+		}
+	}
+}
+
+// Close 关闭连接
+func (rc *ReconnectingConnection) Close() {
+	rc.mu.Lock()
+	if !rc.connected {
+		rc.mu.Unlock()
+		return
+	}
+	rc.connected = false
+	rc.mu.Unlock()
+
+	close(rc.stopCh)
+	<-rc.doneCh
+}
+
+// IsConnected 检查是否已连接
+func (rc *ReconnectingConnection) IsConnected() bool {
+	rc.mu.RLock()
+	defer rc.mu.RUnlock()
+	return rc.connected && rc.conn != nil
+}
+
+// IsLive 检查是否正在直播
+func (rc *ReconnectingConnection) IsLive() bool {
+	rc.mu.RLock()
+	defer rc.mu.RUnlock()
+	if rc.conn != nil {
+		return rc.conn.IsLive
+	}
+	return false
+}
