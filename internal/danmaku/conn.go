@@ -25,6 +25,15 @@ type Connection struct {
 	stopCh   chan struct{}
 	doneCh   chan struct{}
 	IsLive   bool
+
+	eventCh      chan eventMessage
+	dispatchWg   sync.WaitGroup
+	dispatchOnce sync.Once
+}
+
+type eventMessage struct {
+	eventType EventType
+	event     interface{}
 }
 
 // NewConnection 创建新连接
@@ -37,6 +46,7 @@ func NewConnection(roomID int64, token string, wsHost string, uid int64) *Connec
 		handlers: make(map[EventType][]EventHandler),
 		stopCh:   make(chan struct{}),
 		doneCh:   make(chan struct{}),
+		eventCh:  make(chan eventMessage, 1024),
 	}
 }
 
@@ -49,13 +59,12 @@ func (c *Connection) On(eventType EventType, handler EventHandler) {
 
 // emit 触发事件
 func (c *Connection) emit(eventType EventType, event interface{}) {
-	c.mu.RLock()
-	handlers := c.handlers[eventType]
-	c.mu.RUnlock()
-
-	// 同步逐个调用，避免高并发弹幕导致无限 goroutine 占满内存
-	for _, handler := range handlers {
-		handler(event)
+	select {
+	case <-c.stopCh:
+		return
+	case c.eventCh <- eventMessage{eventType: eventType, event: event}:
+	default:
+		log.Printf("事件队列已满，丢弃事件: %v", eventType)
 	}
 }
 
@@ -86,7 +95,40 @@ func (c *Connection) Connect(ctx context.Context) error {
 	// 启动心跳
 	go c.heartbeatLoop()
 
+	// 启动事件分发（有界 worker）
+	c.startDispatchers()
+
 	return nil
+}
+
+func (c *Connection) startDispatchers() {
+	c.dispatchOnce.Do(func() {
+		const workerCount = 8
+		for i := 0; i < workerCount; i++ {
+			c.dispatchWg.Add(1)
+			go func() {
+				defer c.dispatchWg.Done()
+				for {
+					select {
+					case <-c.stopCh:
+						return
+					case msg, ok := <-c.eventCh:
+						if !ok {
+							return
+						}
+
+						c.mu.RLock()
+						handlers := c.handlers[msg.eventType]
+						c.mu.RUnlock()
+
+						for _, handler := range handlers {
+							handler(msg.event)
+						}
+					}
+				}
+			}()
+		}
+	})
 }
 
 // Close 关闭连接
@@ -95,7 +137,9 @@ func (c *Connection) Close() {
 	if c.conn != nil {
 		c.conn.Close()
 	}
+	close(c.eventCh)
 	<-c.doneCh
+	c.dispatchWg.Wait()
 }
 
 // readLoop 读取消息循环

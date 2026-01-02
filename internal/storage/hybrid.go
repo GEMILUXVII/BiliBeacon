@@ -18,6 +18,7 @@ type HybridConfig struct {
 	ValkeyAddr     string
 	ValkeyPassword string
 	ValkeyDB       int
+	ValkeyTimeout  time.Duration
 	// SQLite 配置
 	SQLitePath string
 }
@@ -37,6 +38,7 @@ func NewHybridStorage(cfg *HybridConfig) (*HybridStorage, error) {
 			Addr:     cfg.ValkeyAddr,
 			Password: cfg.ValkeyPassword,
 			DB:       cfg.ValkeyDB,
+			Timeout:  cfg.ValkeyTimeout,
 		})
 		if err != nil {
 			log.Printf("警告: Valkey 连接失败，将仅使用 SQLite: %v", err)

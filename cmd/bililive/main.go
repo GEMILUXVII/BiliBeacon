@@ -25,7 +25,7 @@ func main() {
 	}
 
 	// 初始化存储 (SQLite 必选，Valkey 可选)
-	storeCfg := &storage.HybridConfig{SQLitePath: cfg.Storage.SQLitePath}
+	storeCfg := &storage.HybridConfig{SQLitePath: cfg.Storage.SQLitePath, ValkeyTimeout: time.Duration(cfg.Storage.Redis.TimeoutMs) * time.Millisecond}
 	if cfg.Storage.Type == "redis" || cfg.Storage.Type == "valkey" {
 		storeCfg.ValkeyAddr = cfg.Storage.Redis.Addr
 		storeCfg.ValkeyPassword = cfg.Storage.Redis.Password

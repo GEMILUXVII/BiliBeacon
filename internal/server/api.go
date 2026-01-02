@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -276,6 +277,10 @@ func (s *Server) decodeJSON(w http.ResponseWriter, r *http.Request, dst interfac
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		s.jsonError(w, http.StatusBadRequest, "Invalid request body")
+		return false
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		s.jsonError(w, http.StatusBadRequest, "Invalid request body")
 		return false
 	}

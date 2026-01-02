@@ -108,6 +108,8 @@ type RedisConfig struct {
 	Addr     string `yaml:"addr"`
 	Password string `yaml:"password"`
 	DB       int    `yaml:"db"`
+	// 超时时间(毫秒)
+	TimeoutMs int `yaml:"timeout_ms"`
 }
 
 // Subscription 订阅配置
@@ -221,5 +223,8 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Storage.SQLitePath == "" {
 		cfg.Storage.SQLitePath = "data/bililive.db"
+	}
+	if cfg.Storage.Redis.TimeoutMs <= 0 {
+		cfg.Storage.Redis.TimeoutMs = 5000
 	}
 }

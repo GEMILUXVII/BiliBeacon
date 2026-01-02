@@ -21,6 +21,7 @@ type ValkeyConfig struct {
 	Addr     string
 	Password string
 	DB       int
+	Timeout  time.Duration
 }
 
 // NewValkeyStorage 创建 Valkey 存储
@@ -32,7 +33,11 @@ func NewValkeyStorage(cfg *ValkeyConfig) (*ValkeyStorage, error) {
 	})
 
 	// 测试连接
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	pingTimeout := cfg.Timeout
+	if pingTimeout <= 0 {
+		pingTimeout = 5 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
 	defer cancel()
 	if err := client.Ping(ctx).Err(); err != nil {
 		return nil, fmt.Errorf("连接 Valkey 失败: %w", err)
@@ -40,8 +45,15 @@ func NewValkeyStorage(cfg *ValkeyConfig) (*ValkeyStorage, error) {
 
 	return &ValkeyStorage{
 		client:         client,
-		defaultTimeout: 5 * time.Second,
+		defaultTimeout: pingTimeout,
 	}, nil
+}
+
+// SetDefaultTimeout 允许外部配置命令超时
+func (v *ValkeyStorage) SetDefaultTimeout(d time.Duration) {
+	if d > 0 {
+		v.defaultTimeout = d
+	}
 }
 
 // ctx 返回用于操作的 context（带超时）

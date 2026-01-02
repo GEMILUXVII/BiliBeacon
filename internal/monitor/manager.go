@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math/rand"
 	"sync"
 	"time"
 
@@ -125,6 +126,7 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 
 	backoff := time.Second
 	maxBackoff := 60 * time.Second
+	randSrc := rand.New(rand.NewSource(time.Now().UnixNano()))
 
 	for {
 		select {
@@ -136,8 +138,9 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		// 1. 获取直播间房间号
 		roomInfo, err := m.apiClient.GetRoomInfoByUID(monitor.UID)
 		if err != nil {
-			log.Printf("获取直播间信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, backoff)
-			time.Sleep(backoff)
+			jitter := jitterDuration(backoff, randSrc)
+			log.Printf("获取直播间信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, jitter)
+			time.Sleep(jitter)
 			if backoff < maxBackoff {
 				backoff *= 2
 				if backoff > maxBackoff {
@@ -154,8 +157,9 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		// 2. 获取弹幕服务器配置
 		serverInfo, err := m.apiClient.GetDanmakuServer(monitor.RoomID)
 		if err != nil {
-			log.Printf("获取弹幕服务器失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, backoff)
-			time.Sleep(backoff)
+			jitter := jitterDuration(backoff, randSrc)
+			log.Printf("获取弹幕服务器失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, jitter)
+			time.Sleep(jitter)
 			if backoff < maxBackoff {
 				backoff *= 2
 				if backoff > maxBackoff {
@@ -166,8 +170,9 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		}
 
 		if len(serverInfo.HostList) == 0 {
-			log.Printf("弹幕服务器列表为空 (RoomID=%d)，%s 后重试", monitor.RoomID, backoff)
-			time.Sleep(backoff)
+			jitter := jitterDuration(backoff, randSrc)
+			log.Printf("弹幕服务器列表为空 (RoomID=%d)，%s 后重试", monitor.RoomID, jitter)
+			time.Sleep(jitter)
 			if backoff < maxBackoff {
 				backoff *= 2
 				if backoff > maxBackoff {
@@ -203,8 +208,9 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 
 		// 连接 (带自动重连)
 		if err := conn.Connect(context.Background()); err != nil {
-			log.Printf("启动直播间连接失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, backoff)
-			time.Sleep(backoff)
+			jitter := jitterDuration(backoff, randSrc)
+			log.Printf("启动直播间连接失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, jitter)
+			time.Sleep(jitter)
 			if backoff < maxBackoff {
 				backoff *= 2
 				if backoff > maxBackoff {
@@ -453,6 +459,20 @@ func newLiveStats() *LiveStats {
 		GiftUsers:    make(map[int64]float64),
 		GuardCount:   make(map[int]int),
 	}
+}
+
+func jitterDuration(base time.Duration, r *rand.Rand) time.Duration {
+	if base <= 0 {
+		return base
+	}
+	// ±20% 抖动，避免集中重试
+	span := float64(base) * 0.2
+	jitter := (r.Float64()*2 - 1) * span
+	out := time.Duration(float64(base) + jitter)
+	if out < time.Second {
+		return time.Second
+	}
+	return out
 }
 
 // Reset 重置统计数据
