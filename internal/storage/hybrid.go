@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"fmt"
 	"log"
 	"time"
 )
@@ -137,7 +138,7 @@ func (h *HybridStorage) SetLastDynamicID(uid int64, dynamicID string) error {
 		}
 	}
 	// 同时写入数据库 (通过 KV 存储)
-	return h.persist.SetKV("dynamic:last:"+string(rune(uid)), dynamicID)
+	return h.persist.SetKV(fmt.Sprintf("dynamic:last:%d", uid), dynamicID)
 }
 
 // GetLastDynamicID 获取最新动态ID
@@ -150,7 +151,7 @@ func (h *HybridStorage) GetLastDynamicID(uid int64) (string, error) {
 		}
 	}
 	// 回退到数据库
-	return h.persist.GetKV("dynamic:last:" + string(rune(uid)))
+	return h.persist.GetKV(fmt.Sprintf("dynamic:last:%d", uid))
 }
 
 // ========== 直播场次持久化 ==========

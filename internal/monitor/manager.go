@@ -32,7 +32,7 @@ type RoomMonitor struct {
 	Name     string
 	Targets  []config.PushTarget
 	Features config.FeatureConfig
-	conn     *danmaku.Connection
+	conn     *danmaku.ReconnectingConnection // 使用带重连的连接
 	isLive   bool
 	stats    *LiveStats
 	mu       sync.Mutex
@@ -159,9 +159,9 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		return
 	}
 
-	// 3. 建立 WebSocket 连接
+	// 3. 建立 WebSocket 连接 (带自动重连)
 	wsHost := serverInfo.HostList[0].Host
-	conn := danmaku.NewConnection(monitor.RoomID, serverInfo.Token, wsHost, 0)
+	conn := danmaku.NewReconnectingConnection(monitor.RoomID, serverInfo.Token, wsHost, 0, nil)
 
 	// 注册事件处理器
 	conn.On(danmaku.EventDanmaku, func(event interface{}) {
@@ -183,17 +183,14 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		m.handleLiveEnd(monitor, event.(*danmaku.LiveEndEvent))
 	})
 
-	// 连接
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	if err := conn.Connect(ctx); err != nil {
-		log.Printf("连接直播间失败 (RoomID=%d): %v", monitor.RoomID, err)
+	// 连接 (带自动重连)
+	if err := conn.Connect(context.Background()); err != nil {
+		log.Printf("启动直播间连接失败 (RoomID=%d): %v", monitor.RoomID, err)
 		return
 	}
 
 	monitor.conn = conn
-	log.Printf("已连接直播间: UID=%d, RoomID=%d, Name=%s", monitor.UID, monitor.RoomID, monitor.Name)
+	log.Printf("已启动直播间监控: UID=%d, RoomID=%d, Name=%s (带自动重连)", monitor.UID, monitor.RoomID, monitor.Name)
 }
 
 // handleDanmaku 处理弹幕事件

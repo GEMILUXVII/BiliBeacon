@@ -218,7 +218,9 @@ func (c *Connection) handleDanmaku(msg map[string]interface{}) {
 	var medalLevel int
 	if len(info) > 3 {
 		if medalInfo, ok := info[3].([]interface{}); ok && len(medalInfo) >= 2 {
-			medalLevel, _ = medalInfo[0].(int)
+			if level, ok := medalInfo[0].(float64); ok {
+				medalLevel = int(level)
+			}
 			medalName, _ = medalInfo[1].(string)
 		}
 	}

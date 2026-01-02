@@ -2,6 +2,7 @@ package pusher
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -133,7 +134,7 @@ func (p *WebhookPusher) Close() error {
 
 // encodeBase64 编码 Base64
 func encodeBase64(data []byte) string {
-	return string(data) // 简化实现，实际应使用 encoding/base64
+	return base64.StdEncoding.EncodeToString(data)
 }
 
 // LiveStartData 开播数据
