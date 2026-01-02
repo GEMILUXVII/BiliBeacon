@@ -5,12 +5,16 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/gemiclub/bililive-go/internal/api"
 	"github.com/gemiclub/bililive-go/internal/config"
 	"github.com/gemiclub/bililive-go/internal/monitor"
 	"github.com/gemiclub/bililive-go/internal/pusher"
+	"github.com/gemiclub/bililive-go/internal/server"
 )
+
+var startTime = time.Now()
 
 func main() {
 	// 加载配置
@@ -27,6 +31,8 @@ func main() {
 	switch cfg.Push.Type {
 	case "onebot":
 		p = pusher.NewOneBotPusher(cfg.Push.OneBot.HTTPEndpoint, cfg.Push.OneBot.AccessToken)
+	case "webhook":
+		p = pusher.NewWebhookPusher(cfg.Push.Webhook.URL, "")
 	default:
 		p = pusher.NewOneBotPusher(cfg.Push.OneBot.HTTPEndpoint, cfg.Push.OneBot.AccessToken)
 	}
@@ -36,6 +42,15 @@ func main() {
 
 	// 创建动态检测调度器
 	dynamicScheduler := monitor.NewDynamicScheduler(cfg, apiClient, p)
+
+	// 启动 HTTP API 服务器 (如果启用)
+	var apiServer *server.Server
+	if cfg.Server.Enable {
+		apiServer = server.NewServer(cfg, &APIAdapter{mgr: mgr, startTime: startTime})
+		if err := apiServer.Start(); err != nil {
+			log.Printf("HTTP API 服务器启动失败: %v", err)
+		}
+	}
 
 	// 启动监控
 	if err := mgr.Start(); err != nil {
@@ -58,5 +73,59 @@ func main() {
 	log.Println("正在关闭...")
 	dynamicScheduler.Stop()
 	mgr.Stop()
+	if apiServer != nil {
+		apiServer.Stop()
+	}
 	log.Println("已退出")
+}
+
+// APIAdapter 适配器，实现 server.APIHandlers 接口
+type APIAdapter struct {
+	mgr       *monitor.Manager
+	startTime time.Time
+}
+
+// GetStatus 返回服务状态
+func (a *APIAdapter) GetStatus() *server.StatusResponse {
+	rooms := a.mgr.GetRooms()
+	liveCount := 0
+	for _, room := range rooms {
+		if room.IsLive {
+			liveCount++
+		}
+	}
+
+	return &server.StatusResponse{
+		Version:   "1.0.0",
+		Uptime:    int64(time.Since(a.startTime).Seconds()),
+		StartTime: a.startTime,
+		RoomCount: len(rooms),
+		LiveCount: liveCount,
+	}
+}
+
+// GetRooms 返回房间列表
+func (a *APIAdapter) GetRooms() []*server.RoomInfo {
+	mgrRooms := a.mgr.GetRooms()
+	rooms := make([]*server.RoomInfo, 0, len(mgrRooms))
+	for _, r := range mgrRooms {
+		rooms = append(rooms, &server.RoomInfo{
+			UID:       r.UID,
+			RoomID:    r.RoomID,
+			Name:      r.Name,
+			IsLive:    r.IsLive,
+			Connected: r.Connected,
+		})
+	}
+	return rooms
+}
+
+// AddRoom 添加房间
+func (a *APIAdapter) AddRoom(uid int64, name string) error {
+	return a.mgr.AddRoom(uid, name)
+}
+
+// RemoveRoom 移除房间
+func (a *APIAdapter) RemoveRoom(uid int64) error {
+	return a.mgr.RemoveRoom(uid)
 }

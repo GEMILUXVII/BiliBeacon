@@ -430,3 +430,75 @@ func (s *LiveStats) Reset() {
 	s.SCValue = 0
 	s.GuardCount = make(map[int]int)
 }
+
+// RoomStatus 房间状态 (用于 API 返回)
+type RoomStatus struct {
+	UID       int64
+	RoomID    int64
+	Name      string
+	IsLive    bool
+	Connected bool
+}
+
+// GetRooms 获取所有监控房间状态
+func (m *Manager) GetRooms() []*RoomStatus {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	rooms := make([]*RoomStatus, 0, len(m.rooms))
+	for _, monitor := range m.rooms {
+		rooms = append(rooms, &RoomStatus{
+			UID:       monitor.UID,
+			RoomID:    monitor.RoomID,
+			Name:      monitor.Name,
+			IsLive:    monitor.isLive,
+			Connected: monitor.conn != nil && monitor.conn.IsConnected(),
+		})
+	}
+	return rooms
+}
+
+// AddRoom 动态添加监控房间
+func (m *Manager) AddRoom(uid int64, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if _, exists := m.rooms[uid]; exists {
+		return fmt.Errorf("房间已存在: UID=%d", uid)
+	}
+
+	monitor := &RoomMonitor{
+		UID:   uid,
+		Name:  name,
+		stats: newLiveStats(),
+		Features: config.FeatureConfig{
+			LiveStart:  true,
+			LiveEnd:    true,
+			LiveReport: true,
+		},
+	}
+	m.rooms[uid] = monitor
+
+	// 异步启动连接
+	go m.startRoomMonitor(monitor)
+
+	return nil
+}
+
+// RemoveRoom 动态移除监控房间
+func (m *Manager) RemoveRoom(uid int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	monitor, exists := m.rooms[uid]
+	if !exists {
+		return fmt.Errorf("房间不存在: UID=%d", uid)
+	}
+
+	if monitor.conn != nil {
+		monitor.conn.Close()
+	}
+	delete(m.rooms, uid)
+
+	return nil
+}

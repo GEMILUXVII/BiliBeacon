@@ -104,9 +104,8 @@ func (p *WebhookPusher) SendText(target Target, text string) error {
 
 // SendImage 发送图片 (实现 Pusher 接口)
 func (p *WebhookPusher) SendImage(target Target, img []byte) error {
-	// Webhook 不建议直接传输大量二进制数据，改用 Base64
-	return p.SendImageBase64(target, fmt.Sprintf("data:image/png;base64,%s",
-		encodeBase64(img)))
+	// 编码为 Base64 并发送
+	return p.SendImageBase64(target, encodeBase64(img))
 }
 
 // SendImageBase64 发送 Base64 图片

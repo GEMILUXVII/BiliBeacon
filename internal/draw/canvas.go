@@ -1,8 +1,10 @@
 package draw
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/png"
 	"io"
 	"math"
 	"os"
@@ -246,7 +248,11 @@ func (c *Canvas) Image() image.Image {
 
 // EncodePNG 编码为 PNG 字节
 func (c *Canvas) EncodePNG() ([]byte, error) {
-	return nil, nil // TODO: 实现
+	buf := new(bytes.Buffer)
+	if err := png.Encode(buf, c.ctx.Image()); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // hexColor 解析 HEX 颜色

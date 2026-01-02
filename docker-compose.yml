@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Valkey (Redis 开源替代)
   valkey:
@@ -17,7 +15,7 @@ services:
     image: rediscommander/redis-commander:latest
     container_name: bililive-redis-commander
     ports:
-      - "8081:8081"
+      - "18081:8081"
     environment:
       - REDIS_HOSTS=local:valkey:6379
     depends_on:
