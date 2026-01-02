@@ -34,6 +34,7 @@ type RoomMonitor struct {
 	Targets  []config.PushTarget
 	Features config.FeatureConfig
 	conn     *danmaku.ReconnectingConnection // 使用带重连的连接
+	cancel   context.CancelFunc              // 取消拨号/重连的上下文
 	isLive   bool
 	stats    *LiveStats
 	mu       sync.Mutex
@@ -117,6 +118,9 @@ func (m *Manager) Stop() {
 
 	// 断开所有连接
 	for _, monitor := range m.rooms {
+		if monitor.cancel != nil {
+			monitor.cancel()
+		}
 		if monitor.conn != nil {
 			monitor.conn.Close()
 		}
@@ -134,6 +138,11 @@ func (m *Manager) Stop() {
 // startRoomMonitor 启动单个直播间监控
 func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 	log.Printf("正在连接直播间: UID=%d, Name=%s", monitor.UID, monitor.Name)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	monitor.mu.Lock()
+	monitor.cancel = cancel
+	monitor.mu.Unlock()
 
 	backoff := time.Second
 	maxBackoff := 60 * time.Second
@@ -169,7 +178,12 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		if err != nil {
 			jitter := jitterDuration(backoff, randSrc)
 			log.Printf("获取直播间连接信息失败 (UID=%d): %v，%s 后重试", monitor.UID, err, jitter)
-			time.Sleep(jitter)
+			select {
+			case <-m.stopCh:
+				cancel()
+				return
+			case <-time.After(jitter):
+			}
 			if backoff < maxBackoff {
 				backoff *= 2
 				if backoff > maxBackoff {
@@ -206,10 +220,15 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		})
 
 		// 连接 (带自动重连)
-		if err := conn.Connect(context.Background()); err != nil {
+		if err := conn.Connect(ctx); err != nil {
 			jitter := jitterDuration(backoff, randSrc)
 			log.Printf("启动直播间连接失败 (RoomID=%d): %v，%s 后重试", monitor.RoomID, err, jitter)
-			time.Sleep(jitter)
+			select {
+			case <-m.stopCh:
+				cancel()
+				return
+			case <-time.After(jitter):
+			}
 			if backoff < maxBackoff {
 				backoff *= 2
 				if backoff > maxBackoff {
@@ -534,10 +553,6 @@ func (m *Manager) AddRoom(uid int64, name string, targets []config.PushTarget, f
 	}
 
 	// 如果未显式提供功能开关，则沿用默认值
-	if !features.LiveStart && !features.LiveEnd && !features.LiveReport && !features.Dynamic {
-		atAll := features.AtAll
-		features = config.FeatureConfig{LiveStart: true, LiveEnd: true, LiveReport: true, AtAll: atAll}
-	}
 
 	monitor := &RoomMonitor{
 		UID:      uid,
@@ -564,6 +579,9 @@ func (m *Manager) RemoveRoom(uid int64) error {
 		return fmt.Errorf("房间不存在: UID=%d", uid)
 	}
 
+	if monitor.cancel != nil {
+		monitor.cancel()
+	}
 	if monitor.conn != nil {
 		monitor.conn.Close()
 	}

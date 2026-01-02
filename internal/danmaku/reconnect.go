@@ -88,7 +88,16 @@ func (rc *ReconnectingConnection) Connect(ctx context.Context) error {
 
 // connectionLoop 连接循环
 func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
-	defer close(rc.doneCh)
+	defer func() {
+		rc.mu.Lock()
+		rc.connected = false
+		if rc.conn != nil {
+			rc.conn.Close()
+			rc.conn = nil
+		}
+		rc.mu.Unlock()
+		close(rc.doneCh)
+	}()
 
 	retries := 0
 	delay := rc.Config.InitialDelay
