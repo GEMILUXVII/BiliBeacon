@@ -1,0 +1,240 @@
+package monitor
+
+import (
+	"log"
+	"sync"
+	"time"
+
+	"github.com/gemiclub/bililive-go/internal/api"
+	"github.com/gemiclub/bililive-go/internal/config"
+	"github.com/gemiclub/bililive-go/internal/draw"
+	"github.com/gemiclub/bililive-go/internal/pusher"
+)
+
+// DynamicScheduler 动态检测调度器
+type DynamicScheduler struct {
+	cfg       *config.Config
+	apiClient *api.Client
+	pusher    pusher.Pusher
+	// 每个用户最新动态ID
+	lastDynamicIDs map[int64]string
+	mu             sync.RWMutex
+	stopCh         chan struct{}
+	running        bool
+}
+
+// NewDynamicScheduler 创建动态检测调度器
+func NewDynamicScheduler(cfg *config.Config, apiClient *api.Client, pusher pusher.Pusher) *DynamicScheduler {
+	return &DynamicScheduler{
+		cfg:            cfg,
+		apiClient:      apiClient,
+		pusher:         pusher,
+		lastDynamicIDs: make(map[int64]string),
+		stopCh:         make(chan struct{}),
+	}
+}
+
+// Start 启动动态检测
+func (s *DynamicScheduler) Start() error {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return nil
+	}
+	s.running = true
+	s.mu.Unlock()
+
+	// 初始化：获取每个用户的最新动态ID
+	for _, sub := range s.cfg.Subscriptions {
+		if !sub.Features.Dynamic {
+			continue
+		}
+		dynamic, err := s.apiClient.GetLatestDynamic(sub.UID)
+		if err != nil {
+			log.Printf("获取用户 %d 最新动态失败: %v", sub.UID, err)
+			continue
+		}
+		if dynamic != nil {
+			s.lastDynamicIDs[sub.UID] = dynamic.IDStr
+			log.Printf("初始化动态: UID=%d, 最新动态ID=%s", sub.UID, dynamic.IDStr)
+		}
+	}
+
+	// 启动定时检测
+	go s.runLoop()
+
+	log.Printf("动态检测调度器已启动，检测间隔=%d秒", s.cfg.Check.DynamicInterval)
+	return nil
+}
+
+// Stop 停止动态检测
+func (s *DynamicScheduler) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if !s.running {
+		return
+	}
+
+	close(s.stopCh)
+	s.running = false
+	log.Println("动态检测调度器已停止")
+}
+
+// runLoop 检测循环
+func (s *DynamicScheduler) runLoop() {
+	interval := time.Duration(s.cfg.Check.DynamicInterval) * time.Second
+	if interval < 15*time.Second {
+		interval = 15 * time.Second // 最小15秒
+	}
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case <-ticker.C:
+			s.checkAllUsers()
+		}
+	}
+}
+
+// checkAllUsers 检测所有用户动态
+func (s *DynamicScheduler) checkAllUsers() {
+	for _, sub := range s.cfg.Subscriptions {
+		if !sub.Features.Dynamic {
+			continue
+		}
+
+		// 检测单个用户
+		newDynamics := s.checkUser(sub.UID)
+		if len(newDynamics) == 0 {
+			continue
+		}
+
+		// 发送新动态通知
+		for _, dynamic := range newDynamics {
+			s.sendDynamicNotification(sub, dynamic)
+		}
+	}
+}
+
+// checkUser 检测单个用户动态
+func (s *DynamicScheduler) checkUser(uid int64) []*api.DynamicItem {
+	s.mu.RLock()
+	lastID := s.lastDynamicIDs[uid]
+	s.mu.RUnlock()
+
+	// 获取最新动态列表
+	result, err := s.apiClient.GetUserDynamics(uid, "")
+	if err != nil {
+		log.Printf("获取用户 %d 动态失败: %v", uid, err)
+		return nil
+	}
+
+	if len(result.Items) == 0 {
+		return nil
+	}
+
+	// 找出新动态
+	var newDynamics []*api.DynamicItem
+	for i := range result.Items {
+		item := &result.Items[i]
+		if item.IDStr == lastID {
+			break // 到达上次检测的位置
+		}
+		newDynamics = append(newDynamics, item)
+	}
+
+	// 更新最新动态ID
+	if len(newDynamics) > 0 {
+		s.mu.Lock()
+		s.lastDynamicIDs[uid] = result.Items[0].IDStr
+		s.mu.Unlock()
+		log.Printf("检测到用户 %d 有 %d 条新动态", uid, len(newDynamics))
+	}
+
+	// 逆序返回（从旧到新）
+	for i, j := 0, len(newDynamics)-1; i < j; i, j = i+1, j-1 {
+		newDynamics[i], newDynamics[j] = newDynamics[j], newDynamics[i]
+	}
+
+	return newDynamics
+}
+
+// sendDynamicNotification 发送动态通知
+func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dynamic *api.DynamicItem) {
+	log.Printf("发送动态通知: UID=%d, DynamicID=%s, Type=%s",
+		sub.UID, dynamic.IDStr, dynamic.Type)
+
+	// 获取动态内容
+	typeStr := api.ParseDynamicType(dynamic.Type)
+	content := dynamic.GetDynamicContent()
+	author := dynamic.Modules.ModuleAuthor
+
+	// 尝试绘制动态卡片
+	cardData := &draw.DynamicCardData{
+		UID:         author.Mid,
+		Name:        author.Name,
+		FaceURL:     author.Face,
+		Official:    author.Official.Type,
+		IsVIP:       author.Vip.Status == 1,
+		DynamicID:   dynamic.IDStr,
+		DynamicType: typeStr,
+		Content:     content,
+		Images:      dynamic.GetDynamicImages(),
+		Timestamp:   dynamic.GetTimestamp(),
+	}
+
+	// 视频动态特殊处理
+	if dynamic.Type == api.DynamicTypeVideo {
+		title, cover, _ := dynamic.GetVideoInfo()
+		cardData.VideoTitle = title
+		cardData.VideoCover = cover
+	}
+
+	imgBytes, err := draw.DrawDynamicCard(cardData, nil)
+	if err != nil {
+		log.Printf("绘制动态卡片失败: %v", err)
+		// 回退到文本
+		s.sendTextNotification(sub, dynamic, typeStr, content)
+		return
+	}
+
+	// 发送图片通知
+	for _, target := range sub.Targets {
+		t := pusher.Target{Type: target.Type, ID: target.ID}
+		msgs := []pusher.Message{
+			pusher.NewImageMessage(imgBytes),
+			pusher.NewTextMessage("https://t.bilibili.com/" + dynamic.IDStr),
+		}
+		if err := s.pusher.SendMessages(t, msgs); err != nil {
+			log.Printf("发送动态通知失败: %v", err)
+		}
+	}
+}
+
+// sendTextNotification 发送文本动态通知
+func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic *api.DynamicItem, typeStr, content string) {
+	author := dynamic.Modules.ModuleAuthor
+
+	// 限制内容长度
+	if len([]rune(content)) > 100 {
+		content = string([]rune(content)[:100]) + "..."
+	}
+
+	text := author.Name + " 发布了" + typeStr + "\n"
+	if content != "" {
+		text += content + "\n"
+	}
+	text += "https://t.bilibili.com/" + dynamic.IDStr
+
+	for _, target := range sub.Targets {
+		t := pusher.Target{Type: target.Type, ID: target.ID}
+		if err := s.pusher.SendText(t, text); err != nil {
+			log.Printf("发送动态文本通知失败: %v", err)
+		}
+	}
+}
