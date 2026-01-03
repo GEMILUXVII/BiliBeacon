@@ -357,7 +357,7 @@ func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEven
 	monitor.mu.Lock()
 	monitor.isLive = false
 	monitor.stats.EndTime = time.Now().Unix()
-	stats := *monitor.stats // 复制统计数据
+	stats := copyLiveStats(monitor.stats)
 	featuresLiveEnd := monitor.Features.LiveEnd
 	featuresLiveReport := monitor.Features.LiveReport
 	monitor.mu.Unlock()
@@ -429,7 +429,7 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 		log.Printf("绘制开播卡片失败: %v", err)
 		// 回退到文本通知
 		text := fmt.Sprintf("🔴 %s 开播啦！\n标题: %s\n链接: https://live.bilibili.com/%d",
-			monitor.Name, event.Title, monitor.RoomID)
+			monitor.Name, title, monitor.RoomID)
 		for _, target := range monitor.Targets {
 			t := pusher.Target{Type: target.Type, ID: target.ID}
 			if err := m.pusher.SendText(t, text); err != nil {
@@ -560,6 +560,53 @@ func newLiveStats() *LiveStats {
 	}
 }
 
+// copyLiveStats 深拷贝统计数据，避免并发修改导致的脏读
+func copyLiveStats(src *LiveStats) LiveStats {
+	out := LiveStats{
+		StartTime:    src.StartTime,
+		EndTime:      src.EndTime,
+		DanmakuCount: src.DanmakuCount,
+		GiftValue:    src.GiftValue,
+		SCCount:      src.SCCount,
+		SCValue:      src.SCValue,
+	}
+
+	if len(src.DanmakuUsers) > 0 {
+		out.DanmakuUsers = make(map[int64]int, len(src.DanmakuUsers))
+		for k, v := range src.DanmakuUsers {
+			out.DanmakuUsers[k] = v
+		}
+	} else {
+		out.DanmakuUsers = make(map[int64]int)
+	}
+
+	if len(src.DanmakuTexts) > 0 {
+		out.DanmakuTexts = append([]string(nil), src.DanmakuTexts...)
+	} else {
+		out.DanmakuTexts = make([]string, 0)
+	}
+
+	if len(src.GiftUsers) > 0 {
+		out.GiftUsers = make(map[int64]float64, len(src.GiftUsers))
+		for k, v := range src.GiftUsers {
+			out.GiftUsers[k] = v
+		}
+	} else {
+		out.GiftUsers = make(map[int64]float64)
+	}
+
+	if len(src.GuardCount) > 0 {
+		out.GuardCount = make(map[int]int, len(src.GuardCount))
+		for k, v := range src.GuardCount {
+			out.GuardCount[k] = v
+		}
+	} else {
+		out.GuardCount = make(map[int]int)
+	}
+
+	return out
+}
+
 func jitterDuration(base time.Duration, r *rand.Rand) time.Duration {
 	if base <= 0 {
 		return base
@@ -633,6 +680,9 @@ func (m *Manager) AddRoom(uid int64, name string, targets []config.PushTarget, f
 	}
 
 	// 如果未显式提供功能开关，则沿用默认值
+	if features == (config.FeatureConfig{}) {
+		features = defaultFeatureConfig()
+	}
 
 	monitor := &RoomMonitor{
 		UID:      uid,
@@ -668,6 +718,16 @@ func (m *Manager) RemoveRoom(uid int64) error {
 	delete(m.rooms, uid)
 
 	return nil
+}
+
+func defaultFeatureConfig() config.FeatureConfig {
+	return config.FeatureConfig{
+		LiveStart:  true,
+		LiveEnd:    true,
+		LiveReport: true,
+		Dynamic:    true,
+		AtAll:      false,
+	}
 }
 
 func buildCookieHeader(acc config.AccountConfig) string {
