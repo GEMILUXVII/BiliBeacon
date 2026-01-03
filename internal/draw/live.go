@@ -51,126 +51,161 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 		theme = DefaultTheme
 	}
 
-	// 卡片尺寸 (参照示例图片的比例)
+	// 尺寸配置
 	width := 700
-	height := 580
-	cardMargin := 16.0
-	cardPadding := 20.0
+	cardMargin := 20.0
+	cardPadding := 24.0
+	cardArc := 16.0
+	badgeHeight := 32.0
+	badgeArc := 8.0
+
+	// 头像区域高度
+	avatarAreaH := 90.0
+	// 封面高度 (16:9)
+	coverW := float64(width) - cardMargin*2
+	coverH := coverW * 9 / 16
+
+	// 总卡片高度
+	cardH := avatarAreaH + coverH
+	height := int(badgeHeight + cardH + cardMargin*2)
 
 	canvas := NewCanvas(width, height, theme)
-
-	// 加载字体
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
-	// 1. 绘制渐变背景 (浅蓝到浅粉)
+	// 1. 渐变背景
 	canvas.DrawGradientBackground()
 
-	// 2. 绘制主卡片 (白色圆角卡片)
+	// 卡片位置
 	cardX := cardMargin
-	cardY := cardMargin
+	cardY := cardMargin + badgeHeight // 徽章高度 + 间距
 	cardW := float64(width) - cardMargin*2
-	cardH := float64(height) - cardMargin*2
 
-	// 卡片阴影
-	canvas.DrawSoftShadow(cardX, cardY, cardW, cardH, 16, 10)
-
-	// 卡片背景
+	// 2. 先绘制卡片主体（带阴影）
+	canvas.DrawSoftShadow(cardX, cardY, cardW, cardH, cardArc, 12)
 	canvas.ctx.SetColor(color.White)
-	canvas.DrawRoundedRect(cardX, cardY, cardW, cardH, 16, true)
+	canvas.DrawRoundedRect(cardX, cardY, cardW, cardH, cardArc, true)
 
-	// 内容区域
+	// 3. 左上角徽章 (与卡片顶部对齐)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(14)
+
+	badgeText := "直播"
+	textW, _ := canvas.ctx.MeasureString(badgeText)
+	iconSize := 16
+	badgePadW := 14.0
+	leftBadgeW := float64(iconSize) + textW + badgePadW*2.5
+
+	leftBadgeX := cardX
+	leftBadgeY := cardY - badgeHeight
+
+	// 徽章只有顶部圆角
+	canvas.ctx.SetColor(hexColor("#E8DEF8"))
+	canvas.ctx.DrawRoundedRectangle(leftBadgeX, leftBadgeY, leftBadgeW, badgeHeight+cardArc, badgeArc)
+	canvas.ctx.Fill()
+	// 覆盖底部使其与卡片融合
+	canvas.ctx.SetColor(color.White)
+	canvas.ctx.DrawRectangle(leftBadgeX, cardY, leftBadgeW, cardArc)
+	canvas.ctx.Fill()
+	// 重绘徽章顶部
+	canvas.ctx.SetColor(hexColor("#E8DEF8"))
+	canvas.ctx.DrawRoundedRectangle(leftBadgeX, leftBadgeY, leftBadgeW, badgeHeight, badgeArc)
+	canvas.ctx.Fill()
+
+	// LIVE SVG 图标
+	iconX := leftBadgeX + badgePadW
+	iconY := leftBadgeY + (badgeHeight-float64(iconSize))/2
+	if liveIcon, err := assets.GetLiveIcon(iconSize); err == nil {
+		canvas.DrawImageFit(liveIcon, iconX, iconY, float64(iconSize), float64(iconSize))
+	} else {
+		canvas.DrawLiveIcon(iconX, iconY, float64(iconSize), hexColor("#00CBFF"))
+	}
+
+	// 徽章文字
+	canvas.ctx.SetColor(hexColor("#6750A4"))
+	canvas.ctx.DrawString(badgeText, iconX+float64(iconSize)+6, leftBadgeY+badgeHeight/2+5)
+
+	// 4. 右上角徽章 (房间号)
+	roomText := fmt.Sprintf("%d", data.RoomID)
+	roomTextW, _ := canvas.ctx.MeasureString(roomText)
+	rightBadgeW := roomTextW + badgePadW*2
+	rightBadgeX := cardX + cardW - rightBadgeW
+	rightBadgeY := cardY - badgeHeight
+
+	// 徽章只有顶部圆角
+	canvas.ctx.SetColor(hexColor("#48C7F0"))
+	canvas.ctx.DrawRoundedRectangle(rightBadgeX, rightBadgeY, rightBadgeW, badgeHeight+cardArc, badgeArc)
+	canvas.ctx.Fill()
+	// 覆盖底部
+	canvas.ctx.SetColor(color.White)
+	canvas.ctx.DrawRectangle(rightBadgeX, cardY, rightBadgeW, cardArc)
+	canvas.ctx.Fill()
+	// 重绘徽章顶部
+	canvas.ctx.SetColor(hexColor("#48C7F0"))
+	canvas.ctx.DrawRoundedRectangle(rightBadgeX, rightBadgeY, rightBadgeW, badgeHeight, badgeArc)
+	canvas.ctx.Fill()
+
+	// 房间号文字
+	canvas.ctx.SetColor(color.White)
+	canvas.ctx.DrawStringAnchored(roomText, rightBadgeX+rightBadgeW/2, rightBadgeY+badgeHeight/2, 0.5, 0.35)
+
+	// 5. 头像区域
 	contentX := cardX + cardPadding
 	contentY := cardY + cardPadding
 
-	// 3. 顶部 "直播" 徽章 (带 LIVE 图标)
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-
-	// 徽章背景 (浅紫色)
-	badgeW := 85.0
-	badgeH := 34.0
-	canvas.ctx.SetColor(hexColor("#E8E4F8"))
-	canvas.ctx.DrawRoundedRectangle(contentX, contentY, badgeW, badgeH, 8)
-	canvas.ctx.Fill()
-
-	// LIVE 图标 (三条竖线)
-	iconSize := 18.0
-	iconX := contentX + 12
-	iconY := contentY + (badgeH-iconSize)/2
-	canvas.DrawLiveIcon(iconX, iconY, iconSize, hexColor("#00CBFF"))
-
-	// "直播" 文字
-	canvas.SetFontSize(15)
-	canvas.ctx.SetColor(hexColor("#6B5CE7"))
-	canvas.ctx.DrawString("直播", iconX+22, contentY+badgeH/2+5)
-
-	contentY += badgeH + 20
-
-	// 4. 主播信息区域 (头像 + 标题 + 时间)
 	faceImg, err := loadImageFromURL(data.FaceURL)
 	if err != nil || faceImg == nil {
 		faceImg, _ = assets.GetDefaultFace()
 	}
 
-	avatarSize := 70.0
+	avatarSize := 56.0
 	if faceImg != nil {
 		canvas.DrawCircleImagePremium(faceImg, contentX, contentY, avatarSize)
 	}
 
-	// 文本区域
-	textX := contentX + avatarSize + 18
-	textY := contentY + 28
+	// 标题和时间
+	textX := contentX + avatarSize + 16
 
-	// 标题 (大字粗体) - 直播间标题
+	// 标题
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(24)
+	canvas.SetFontSize(20)
 	canvas.ctx.SetColor(theme.TextColor)
 
 	title := data.Title
 	if title == "" {
 		title = data.Name + " 开播了"
 	}
-	// 标题过长截断
-	if len([]rune(title)) > 16 {
-		title = string([]rune(title)[:16]) + "..."
+	if len([]rune(title)) > 20 {
+		title = string([]rune(title)[:20]) + "..."
 	}
-	canvas.ctx.DrawString(title, textX, textY)
+	titleY := contentY + 22
+	canvas.ctx.DrawString(title, textX, titleY)
 
-	// 主播名 + 日期时间
+	// 主播名+时间
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(14)
+	canvas.SetFontSize(13)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	infoText := fmt.Sprintf("%s  %s", data.Name, data.StartTime.Format("2006年01月02日 15:04:05"))
-	canvas.ctx.DrawString(infoText, textX, textY+28)
+	canvas.ctx.DrawString(infoText, textX, titleY+24)
 
-	contentY += avatarSize + 24
-
-	// 5. 封面图片 (全宽，贴近卡片边缘)
+	// 6. 封面区域 (全宽，底部圆角)
 	coverImg := loadCoverImage(data.CoverURL)
-
-	// 封面区域：左右贴卡片边缘，底部贴边
 	coverX := cardX
-	coverY := contentY
-	coverW := cardW
-	coverH := cardY + cardH - coverY
+	coverY := cardY + avatarAreaH
+	actualCoverH := cardH - avatarAreaH
 
 	// 绘制封面 (底部圆角)
 	canvas.ctx.Push()
-
-	// 创建底部圆角的裁剪区域
-	radius := 16.0
 	canvas.ctx.MoveTo(coverX, coverY)
 	canvas.ctx.LineTo(coverX+coverW, coverY)
-	canvas.ctx.LineTo(coverX+coverW, coverY+coverH-radius)
-	canvas.ctx.QuadraticTo(coverX+coverW, coverY+coverH, coverX+coverW-radius, coverY+coverH)
-	canvas.ctx.LineTo(coverX+radius, coverY+coverH)
-	canvas.ctx.QuadraticTo(coverX, coverY+coverH, coverX, coverY+coverH-radius)
+	canvas.ctx.LineTo(coverX+coverW, coverY+actualCoverH-cardArc)
+	canvas.ctx.QuadraticTo(coverX+coverW, coverY+actualCoverH, coverX+coverW-cardArc, coverY+actualCoverH)
+	canvas.ctx.LineTo(coverX+cardArc, coverY+actualCoverH)
+	canvas.ctx.QuadraticTo(coverX, coverY+actualCoverH, coverX, coverY+actualCoverH-cardArc)
 	canvas.ctx.LineTo(coverX, coverY)
 	canvas.ctx.ClosePath()
 	canvas.ctx.Clip()
 
-	// 绘制封面图片
-	canvas.DrawImageCover(coverImg, coverX, coverY, coverW, coverH)
-
+	canvas.DrawImageCover(coverImg, coverX, coverY, coverW, actualCoverH)
 	canvas.ctx.Pop()
 
 	return encodePNG(canvas.Image())

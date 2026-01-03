@@ -110,7 +110,12 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	nameWidth, _ := canvas.MeasureString(data.Name)
 	iconX := nameX + nameWidth + 10
 	if data.Official >= 0 {
-		if icon, err := assets.GetOfficialIcon(data.Official); err == nil {
+		// 优先使用 SVG 图标
+		if icon, err := assets.GetOfficialIconSVG(data.Official, 20); err == nil {
+			canvas.DrawImageFit(icon, iconX, headY+8, 20, 20)
+			iconX += 26
+		} else if icon, err := assets.GetOfficialIcon(data.Official); err == nil {
+			// 回退到 PNG
 			canvas.DrawImageFit(icon, iconX, headY+8, 20, 20)
 			iconX += 26
 		}
