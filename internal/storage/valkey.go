@@ -181,10 +181,15 @@ func (v *ValkeyStorage) GetLiveStats(uid int64) (*LiveStatsCache, error) {
 
 // IncrDanmakuCount 增加弹幕计数
 func (v *ValkeyStorage) IncrDanmakuCount(uid int64) error {
-	key := fmt.Sprintf(keyLiveStats, uid)
-	ctx, cancel := v.ctx()
-	defer cancel()
-	return v.client.HIncrBy(ctx, key, "danmaku_count", 1).Err()
+	stats, err := v.GetLiveStats(uid)
+	if err != nil {
+		return err
+	}
+	if stats == nil {
+		stats = &LiveStatsCache{}
+	}
+	stats.DanmakuCount++
+	return v.SetLiveStats(uid, stats)
 }
 
 // ========== 动态缓存 ==========

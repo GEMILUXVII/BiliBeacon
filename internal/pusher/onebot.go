@@ -124,6 +124,9 @@ func (p *OneBotPusher) SendMessages(target Target, messages []Message) error {
 	if err != nil {
 		return fmt.Errorf("发送请求失败: %w", err)
 	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return fmt.Errorf("OneBot HTTP %d: %s", resp.StatusCode(), resp.String())
+	}
 
 	// 解析响应
 	var result OneBotResponse
@@ -196,6 +199,9 @@ func (p *OneBotPusher) SendForward(target Target, nodes []ForwardNode) error {
 
 	if err != nil {
 		return fmt.Errorf("发送请求失败: %w", err)
+	}
+	if resp.StatusCode() < 200 || resp.StatusCode() >= 300 {
+		return fmt.Errorf("OneBot HTTP %d: %s", resp.StatusCode(), resp.String())
 	}
 
 	var result OneBotResponse

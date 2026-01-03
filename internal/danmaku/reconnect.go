@@ -90,16 +90,28 @@ func (rc *ReconnectingConnection) Connect(ctx context.Context) error {
 	return nil
 }
 
+// closeConn 关闭当前连接并置空指针，避免重复关闭引发 panic。
+func (rc *ReconnectingConnection) closeConn() {
+	rc.mu.Lock()
+	conn := rc.conn
+	if conn != nil {
+		rc.conn = nil
+	}
+	rc.mu.Unlock()
+
+	if conn != nil {
+		conn.Close()
+	}
+}
+
 // connectionLoop 连接循环
 func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 	defer func() {
 		rc.mu.Lock()
 		rc.connected = false
-		if rc.conn != nil {
-			rc.conn.Close()
-			rc.conn = nil
-		}
 		rc.mu.Unlock()
+		// 使用统一的关闭函数保证只关闭一次
+		rc.closeConn()
 		close(rc.doneCh)
 	}()
 
@@ -198,17 +210,14 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 		// 等待连接断开
 		select {
 		case <-rc.stopCh:
-			conn.Close()
+			rc.closeConn()
 			return
 		case <-ctx.Done():
-			conn.Close()
+			rc.closeConn()
 			return
 		case <-conn.doneCh:
 			// 主动关闭旧连接以释放事件队列和 goroutine
-			conn.Close()
-			rc.mu.Lock()
-			rc.conn = nil
-			rc.mu.Unlock()
+			rc.closeConn()
 			log.Printf("连接断开 (房间 %d), 准备重连...", rc.RoomID)
 		}
 	}

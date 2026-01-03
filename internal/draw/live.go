@@ -6,9 +6,13 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/GEMILUXVII/BiliBeacon/assets"
 )
 
 const maxImageBytes = 5 * 1024 * 1024 // 5MB 防御性限制
@@ -51,6 +55,11 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 
 	canvas := NewCanvas(width, height, theme)
 
+	// 加载嵌入字体
+	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
+		// fallback: 继续使用系统字体
+	}
+
 	// 绘制渐变背景
 	canvas.DrawGradientBackground()
 
@@ -62,9 +71,12 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 
 	canvas.DrawCard(cardX, cardY, cardW, cardH)
 
-	// 加载头像
+	// 加载头像 (带默认头像 fallback)
 	faceImg, err := loadImageFromURL(data.FaceURL)
-	if err == nil && faceImg != nil {
+	if err != nil || faceImg == nil {
+		faceImg, _ = assets.GetDefaultFace()
+	}
+	if faceImg != nil {
 		canvas.DrawCircleImage(faceImg, cardX+theme.CardPadding, cardY+theme.CardPadding, 80)
 	}
 
@@ -72,8 +84,28 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.DrawBadge("LIVE", cardX+theme.CardPadding+90, cardY+theme.CardPadding, hexColor("#FF6B6B"))
 
 	// 主播名称
+	nameX := cardX + theme.CardPadding + 90
 	canvas.SetFontSize(28)
-	canvas.DrawText(data.Name, cardX+theme.CardPadding+90, cardY+theme.CardPadding+50)
+	canvas.DrawText(data.Name, nameX, cardY+theme.CardPadding+50)
+
+	// 认证和VIP图标 (名字后面)
+	nameWidth, _ := canvas.MeasureString(data.Name)
+	iconX := nameX + nameWidth + 8
+	iconY := cardY + theme.CardPadding + 35
+	iconSize := 20.0
+
+	// 认证图标
+	if data.Official >= 0 {
+		if icon, err := assets.GetOfficialIcon(data.Official); err == nil {
+			canvas.DrawImageFit(icon, iconX, iconY, iconSize, iconSize)
+			iconX += iconSize + 4
+		}
+	}
+
+	// VIP 图标
+	if data.IsVIP {
+		_ = canvas.DrawIconScaled(assets.IconVIP, iconX, iconY, iconSize)
+	}
 
 	// 分区
 	canvas.SetFontSize(18)
@@ -121,6 +153,12 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	height := 500
 
 	canvas := NewCanvas(width, height, theme)
+
+	// 加载嵌入字体
+	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
+		// fallback: 继续使用系统字体
+	}
+
 	canvas.DrawGradientBackground()
 
 	// 主卡片
@@ -131,9 +169,12 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 
 	canvas.DrawCard(cardX, cardY, cardW, cardH)
 
-	// 头像
+	// 头像 (带默认头像 fallback)
 	faceImg, err := loadImageFromURL(data.FaceURL)
-	if err == nil && faceImg != nil {
+	if err != nil || faceImg == nil {
+		faceImg, _ = assets.GetDefaultFace()
+	}
+	if faceImg != nil {
 		canvas.DrawCircleImage(faceImg, cardX+theme.CardPadding, cardY+theme.CardPadding, 70)
 	}
 
@@ -180,25 +221,51 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	canvas.SetFontSize(16)
 	canvas.DrawSecondaryText("SC(元)", cardX+cardW*3/4-20, statsY+60)
 
-	// 大航海统计
+	// 大航海统计 (带图标)
 	if data.GuardCount > 0 {
 		guardY := statsY + statsSpacing + 20
+
+		// 绘制舰长图标
+		iconX := cardX + cardW/2 - 80
+		_ = canvas.DrawIconScaled(assets.IconCaptain, iconX, guardY-12, 24)
+
+		// 文本
 		canvas.SetFontSize(20)
 		canvas.ctx.SetColor(theme.TextColor)
-		canvas.DrawTextCentered(fmt.Sprintf("🚢 新增大航海: %d", data.GuardCount), cardX+cardW/2, guardY)
+		canvas.DrawText(fmt.Sprintf("新增大航海: %d", data.GuardCount), iconX+30, guardY+8)
 	}
 
 	return encodePNG(canvas.Image())
 }
 
 // loadImageFromURL 从 URL 加载图片
-func loadImageFromURL(url string) (image.Image, error) {
-	if url == "" {
+func loadImageFromURL(urlStr string) (image.Image, error) {
+	if urlStr == "" {
 		return nil, fmt.Errorf("empty URL")
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(url)
+	parsed, err := url.Parse(urlStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid URL: %w", err)
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return nil, fmt.Errorf("unsupported scheme: %s", parsed.Scheme)
+	}
+	host := parsed.Hostname()
+	if host == "" {
+		return nil, fmt.Errorf("empty host")
+	}
+	if err := rejectPrivateHost(host); err != nil {
+		return nil, err
+	}
+
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Get(urlStr)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +293,35 @@ func loadImageFromURL(url string) (image.Image, error) {
 func decodeImage(r io.Reader) (image.Image, error) {
 	img, _, err := image.Decode(r)
 	return img, err
+}
+
+// rejectPrivateHost 防止访问内网/本机地址，降低 SSRF 风险。
+func rejectPrivateHost(host string) error {
+	if ip := net.ParseIP(host); ip != nil {
+		if isPrivateIP(ip) {
+			return fmt.Errorf("blocked private address")
+		}
+		return nil
+	}
+
+	// 域名需要解析所有 IP 并校验
+	ips, err := net.LookupIP(host)
+	if err != nil {
+		return fmt.Errorf("resolve host failed: %w", err)
+	}
+	for _, ip := range ips {
+		if isPrivateIP(ip) {
+			return fmt.Errorf("blocked private address")
+		}
+	}
+	return nil
+}
+
+func isPrivateIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()
 }
 
 // encodePNG 编码为 PNG

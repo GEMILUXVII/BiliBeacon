@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/GEMILUXVII/BiliBeacon/assets"
 	"github.com/fogleman/gg"
 	"github.com/golang/freetype/truetype"
 	"golang.org/x/image/font"
@@ -241,6 +242,62 @@ func (c *Canvas) DrawBadge(text string, x, y float64, bgColor color.Color) {
 	// 文本
 	c.ctx.SetColor(color.White)
 	c.ctx.DrawString(text, x+padding, y+th+padding-2)
+}
+
+// DrawIcon 绘制内置图标 (原始大小)
+func (c *Canvas) DrawIcon(name string, x, y float64) error {
+	img, err := assets.LoadIcon(name)
+	if err != nil {
+		return err
+	}
+	c.ctx.DrawImage(img, int(x), int(y))
+	return nil
+}
+
+// DrawIconScaled 绘制缩放图标
+func (c *Canvas) DrawIconScaled(name string, x, y, size float64) error {
+	img, err := assets.LoadIcon(name)
+	if err != nil {
+		return err
+	}
+	c.DrawImageFit(img, x, y, size, size)
+	return nil
+}
+
+// DrawImageFit 绘制图片并适应指定区域 (保持比例)
+func (c *Canvas) DrawImageFit(img image.Image, x, y, w, h float64) {
+	bounds := img.Bounds()
+	imgW := float64(bounds.Dx())
+	imgH := float64(bounds.Dy())
+
+	// 计算缩放比例
+	scale := math.Min(w/imgW, h/imgH)
+
+	// 创建缩放后的上下文
+	newW := imgW * scale
+	newH := imgH * scale
+
+	// 居中绘制
+	offsetX := x + (w-newW)/2
+	offsetY := y + (h-newH)/2
+
+	// 使用临时 context 进行缩放
+	tmp := gg.NewContext(int(newW), int(newH))
+	tmp.Scale(scale, scale)
+	tmp.DrawImage(img, 0, 0)
+
+	c.ctx.DrawImage(tmp.Image(), int(offsetX), int(offsetY))
+}
+
+// LoadEmbeddedFontToCanvas 加载嵌入字体到画布
+func (c *Canvas) LoadEmbeddedFontToCanvas(name string) error {
+	f, err := assets.LoadFont(name)
+	if err != nil {
+		return err
+	}
+	c.font = f
+	c.fontFaces = make(map[float64]font.Face) // 清空缓存
+	return nil
 }
 
 // MeasureString 测量文本宽度

@@ -7,6 +7,8 @@ import (
 	"image/png"
 	"sort"
 	"time"
+
+	"github.com/GEMILUXVII/BiliBeacon/assets"
 )
 
 // DynamicCardData 动态卡片数据
@@ -47,6 +49,12 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 
 	width := 800
 	canvas := NewCanvas(width, height, theme)
+
+	// 加载嵌入字体
+	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
+		// fallback: 继续使用系统字体
+	}
+
 	canvas.DrawGradientBackground()
 
 	// 主卡片
@@ -57,15 +65,35 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 
 	canvas.DrawCard(cardX, cardY, cardW, cardH)
 
-	// 头像
-	faceImg, _ := loadImageFromURL(data.FaceURL)
+	// 头像 (带默认头像 fallback)
+	faceImg, err := loadImageFromURL(data.FaceURL)
+	if err != nil || faceImg == nil {
+		faceImg, _ = assets.GetDefaultFace()
+	}
 	if faceImg != nil {
 		canvas.DrawCircleImage(faceImg, cardX+theme.CardPadding, cardY+theme.CardPadding, 60)
 	}
 
 	// 用户名
+	nameX := cardX + theme.CardPadding + 75
 	canvas.SetFontSize(22)
-	canvas.DrawText(data.Name, cardX+theme.CardPadding+75, cardY+theme.CardPadding+20)
+	canvas.DrawText(data.Name, nameX, cardY+theme.CardPadding+20)
+
+	// 认证和VIP图标 (名字后面)
+	nameWidth, _ := canvas.MeasureString(data.Name)
+	iconX := nameX + nameWidth + 6
+	iconY := cardY + theme.CardPadding + 6
+	iconSize := 18.0
+
+	if data.Official >= 0 {
+		if icon, err := assets.GetOfficialIcon(data.Official); err == nil {
+			canvas.DrawImageFit(icon, iconX, iconY, iconSize, iconSize)
+			iconX += iconSize + 4
+		}
+	}
+	if data.IsVIP {
+		_ = canvas.DrawIconScaled(assets.IconVIP, iconX, iconY, iconSize)
+	}
 
 	// 时间
 	canvas.SetFontSize(14)
@@ -223,14 +251,23 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	height := 1400 // 报告较长
 
 	canvas := NewCanvas(width, height, theme)
+
+	// 加载嵌入字体
+	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
+		// fallback: 继续使用系统字体
+	}
+
 	canvas.DrawGradientBackground()
 
 	// 头部卡片
 	headerH := 150.0
 	canvas.DrawCard(theme.CardMargin, theme.CardMargin, float64(width)-theme.CardMargin*2, headerH)
 
-	// 头像
-	faceImg, _ := loadImageFromURL(data.FaceURL)
+	// 头像 (带默认头像 fallback)
+	faceImg, err := loadImageFromURL(data.FaceURL)
+	if err != nil || faceImg == nil {
+		faceImg, _ = assets.GetDefaultFace()
+	}
 	if faceImg != nil {
 		canvas.DrawCircleImage(faceImg, theme.CardMargin+theme.CardPadding, theme.CardMargin+theme.CardPadding, 90)
 	}
