@@ -215,6 +215,11 @@ func (c *Client) getWbiKey() (string, error) {
 	subKey := getWbiKeyFilename(navData.WbiImg.SubURL)
 	rawKey := imgKey + subKey
 
+	// 防御接口返回异常导致 rawKey 长度不足 64 的情况，避免索引越界
+	if len(rawKey) < len(mixinKeyIndices) {
+		return "", fmt.Errorf("wbi key 长度不足: %d", len(rawKey))
+	}
+
 	// 混淆
 	mixedKey := make([]byte, 64)
 	for i, idx := range mixinKeyIndices {

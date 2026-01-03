@@ -181,8 +181,14 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		if len(serverInfo.HostList) == 0 {
 			return 0, "", "", 0, fmt.Errorf("弹幕服务器列表为空 (RoomID=%d)", monitor.RoomID)
 		}
-		picked := serverInfo.HostList[randSrc.Intn(len(serverInfo.HostList))].Host
-		return monitor.RoomID, serverInfo.Token, picked, m.currentUID, nil
+		hostInfo := serverInfo.HostList[randSrc.Intn(len(serverInfo.HostList))]
+		wsHost := hostInfo.Host
+		if hostInfo.WSSPort > 0 {
+			wsHost = fmt.Sprintf("%s:%d", hostInfo.Host, hostInfo.WSSPort)
+		} else if hostInfo.Port > 0 {
+			wsHost = fmt.Sprintf("%s:%d", hostInfo.Host, hostInfo.Port)
+		}
+		return monitor.RoomID, serverInfo.Token, wsHost, m.currentUID, nil
 	}
 
 	for {

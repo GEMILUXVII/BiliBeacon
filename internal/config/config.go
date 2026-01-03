@@ -200,6 +200,9 @@ func (c *Config) Validate() error {
 	if c.Server.Enable && c.Server.Port <= 0 {
 		errs = append(errs, "server.port 必须大于 0")
 	}
+	if c.Server.Enable && c.Server.APIKey == "" {
+		errs = append(errs, "server.api_key 启用服务器时必须设置")
+	}
 
 	if len(errs) > 0 {
 		return fmt.Errorf("配置校验失败: %s", strings.Join(errs, "; "))
