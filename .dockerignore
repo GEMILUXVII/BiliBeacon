@@ -1,0 +1,23 @@
+# Git
+.git
+.gitignore
+
+# Build outputs
+*.exe
+bilibeacon
+
+# IDE
+.idea
+.vscode
+*.swp
+
+# Data and test files
+data/
+config/config.yaml
+test_output/
+*.db
+*.sqlite
+
+# OS files
+.DS_Store
+Thumbs.db
