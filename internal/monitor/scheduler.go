@@ -19,6 +19,7 @@ type DynamicScheduler struct {
 	apiClient *api.Client
 	pusher    pusher.Pusher
 	storage   *storage.HybridStorage
+	localLock *inProcessLock
 	// 每个用户最新动态ID
 	lastDynamicIDs map[int64]string
 	mu             sync.RWMutex
@@ -33,6 +34,7 @@ func NewDynamicScheduler(cfg *config.Config, apiClient *api.Client, pusher pushe
 		apiClient:      apiClient,
 		pusher:         pusher,
 		storage:        storage,
+		localLock:      newInProcessLock(),
 		lastDynamicIDs: make(map[int64]string),
 		stopCh:         make(chan struct{}),
 	}
@@ -153,28 +155,36 @@ func (s *DynamicScheduler) checkAllUsers() {
 			if !lockHeld {
 				continue
 			}
+		} else {
+			lockKey := fmt.Sprintf("dynamic:lock:%d", sub.UID)
+			lockHeld = s.localLock.TryLock(lockKey, lockTTL)
+			if !lockHeld {
+				continue
+			}
 		}
 
 		// 检测单个用户
 		newDynamics := s.checkUser(sub.UID)
 		if len(newDynamics) == 0 {
-			if lockHeld && s.storage != nil {
-				s.storage.Unlock(fmt.Sprintf("dynamic:lock:%d", sub.UID))
+			if lockHeld {
+				s.unlock(fmt.Sprintf("dynamic:lock:%d", sub.UID))
 			}
 			continue
 		}
 
 		// 发送新动态通知
 		for _, dynamic := range newDynamics {
-			if err := s.sendDynamicNotification(sub, dynamic); err != nil {
+			succeeded := false
+			if err := s.sendDynamicNotification(sub, dynamic, &succeeded); err != nil {
 				log.Printf("发送动态通知失败 UID=%d DynamicID=%s: %v", sub.UID, dynamic.IDStr, err)
-				break
 			}
-			s.commitLastDynamicID(sub.UID, dynamic.IDStr)
+			if succeeded {
+				s.commitLastDynamicID(sub.UID, dynamic.IDStr)
+			}
 		}
 
-		if lockHeld && s.storage != nil {
-			s.storage.Unlock(fmt.Sprintf("dynamic:lock:%d", sub.UID))
+		if lockHeld {
+			s.unlock(fmt.Sprintf("dynamic:lock:%d", sub.UID))
 		}
 	}
 }
@@ -232,7 +242,7 @@ func (s *DynamicScheduler) checkUser(uid int64) []*api.DynamicItem {
 }
 
 // sendDynamicNotification 发送动态通知
-func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dynamic *api.DynamicItem) error {
+func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dynamic *api.DynamicItem, succeeded *bool) error {
 	log.Printf("发送动态通知: UID=%d, DynamicID=%s, Type=%s",
 		sub.UID, dynamic.IDStr, dynamic.Type)
 
@@ -265,7 +275,7 @@ func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dyna
 	imgBytes, err := draw.DrawDynamicCard(cardData, nil)
 	if err != nil {
 		log.Printf("绘制动态卡片失败: %v", err)
-		return s.sendTextNotification(sub, dynamic, typeStr, content)
+		return s.sendTextNotification(sub, dynamic, typeStr, content, succeeded)
 	}
 
 	// 发送图片通知
@@ -280,6 +290,8 @@ func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dyna
 			if sendErr == nil {
 				sendErr = err
 			}
+		} else {
+			*succeeded = true
 		}
 	}
 
@@ -287,7 +299,7 @@ func (s *DynamicScheduler) sendDynamicNotification(sub config.Subscription, dyna
 }
 
 // sendTextNotification 发送文本动态通知
-func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic *api.DynamicItem, typeStr, content string) error {
+func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic *api.DynamicItem, typeStr, content string, succeeded *bool) error {
 	author := dynamic.Modules.ModuleAuthor
 
 	// 限制内容长度
@@ -308,6 +320,9 @@ func (s *DynamicScheduler) sendTextNotification(sub config.Subscription, dynamic
 			if sendErr == nil {
 				sendErr = err
 			}
+		} else {
+			// 即使走文本回退路径，只要有成功目标也算成功
+			*succeeded = true
 		}
 	}
 
@@ -324,4 +339,44 @@ func (s *DynamicScheduler) commitLastDynamicID(uid int64, dynamicID string) {
 			log.Printf("写入动态ID缓存失败 UID=%d: %v", uid, err)
 		}
 	}
+}
+
+// unlock 根据存储/本地锁释放
+func (s *DynamicScheduler) unlock(key string) {
+	if s.storage != nil {
+		s.storage.Unlock(key)
+	}
+	s.localLock.Unlock(key)
+}
+
+// inProcessLock 简单本地锁，防止无存储时重复推送
+type inProcessLock struct {
+	mu   sync.Mutex
+	data map[string]time.Time
+}
+
+func newInProcessLock() *inProcessLock {
+	return &inProcessLock{data: make(map[string]time.Time)}
+}
+
+func (l *inProcessLock) TryLock(key string, ttl time.Duration) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	if exp, ok := l.data[key]; ok && exp.After(now) {
+		return false
+	}
+
+	if ttl <= 0 {
+		ttl = 5 * time.Second
+	}
+	l.data[key] = now.Add(ttl)
+	return true
+}
+
+func (l *inProcessLock) Unlock(key string) {
+	l.mu.Lock()
+	delete(l.data, key)
+	l.mu.Unlock()
 }

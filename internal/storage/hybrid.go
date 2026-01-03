@@ -108,10 +108,9 @@ func (h *HybridStorage) GetLiveStatus(uid int64) (*LiveStatusCache, error) {
 	}
 	// 回退到 SQLite
 	var status LiveStatusCache
-	if err := h.persist.GetKVJSON(fmt.Sprintf("live:status:%d", uid), &status); err != nil {
+	if found, err := h.persist.GetKVJSON(fmt.Sprintf("live:status:%d", uid), &status); err != nil {
 		return nil, err
-	}
-	if status.RoomID == 0 {
+	} else if !found || status.RoomID == 0 {
 		return nil, nil // 不存在
 	}
 	return &status, nil
@@ -169,7 +168,11 @@ func (h *HybridStorage) GetLastDynamicID(uid int64) (string, error) {
 		}
 	}
 	// 回退到数据库
-	return h.persist.GetKV(fmt.Sprintf("dynamic:last:%d", uid))
+	value, found, err := h.persist.GetKV(fmt.Sprintf("dynamic:last:%d", uid))
+	if err != nil || !found {
+		return "", err
+	}
+	return value, nil
 }
 
 // ========== 直播场次持久化 ==========

@@ -177,14 +177,16 @@ func (s *SQLiteStorage) SetKV(key, value string) error {
 	return err
 }
 
-// GetKV 获取键值
-func (s *SQLiteStorage) GetKV(key string) (string, error) {
-	var value string
-	err := s.db.QueryRow(`SELECT value FROM kv_store WHERE key = ?`, key).Scan(&value)
+// GetKV 获取键值，found 表示是否存在
+func (s *SQLiteStorage) GetKV(key string) (value string, found bool, err error) {
+	err = s.db.QueryRow(`SELECT value FROM kv_store WHERE key = ?`, key).Scan(&value)
 	if err == sql.ErrNoRows {
-		return "", nil
+		return "", false, nil
 	}
-	return value, err
+	if err != nil {
+		return "", false, err
+	}
+	return value, true, nil
 }
 
 // SetKVJSON 设置 JSON 键值
@@ -197,13 +199,13 @@ func (s *SQLiteStorage) SetKVJSON(key string, v interface{}) error {
 }
 
 // GetKVJSON 获取 JSON 键值
-func (s *SQLiteStorage) GetKVJSON(key string, v interface{}) error {
-	value, err := s.GetKV(key)
+func (s *SQLiteStorage) GetKVJSON(key string, v interface{}) (bool, error) {
+	value, found, err := s.GetKV(key)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if value == "" {
-		return nil
+	if !found {
+		return false, nil
 	}
-	return json.Unmarshal([]byte(value), v)
+	return true, json.Unmarshal([]byte(value), v)
 }
