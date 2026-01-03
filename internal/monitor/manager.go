@@ -358,29 +358,63 @@ func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEven
 	monitor.isLive = false
 	monitor.stats.EndTime = time.Now().Unix()
 	stats := *monitor.stats // 复制统计数据
+	featuresLiveEnd := monitor.Features.LiveEnd
+	featuresLiveReport := monitor.Features.LiveReport
 	monitor.mu.Unlock()
 
+	log.Printf("下播通知检查: UID=%d, Features.LiveEnd=%v, Features.LiveReport=%v, DanmakuCount=%d",
+		monitor.UID, featuresLiveEnd, featuresLiveReport, stats.DanmakuCount)
+
 	// 发送下播通知
-	if monitor.Features.LiveEnd {
+	if featuresLiveEnd {
+		log.Printf("正在发送下播通知: UID=%d", monitor.UID)
 		m.sendLiveEndNotification(monitor, event)
+	} else {
+		log.Printf("下播通知已禁用: UID=%d", monitor.UID)
 	}
 
 	// 生成直播报告
-	if monitor.Features.LiveReport && stats.DanmakuCount > 0 {
+	if featuresLiveReport && stats.DanmakuCount > 0 {
+		log.Printf("正在生成直播报告: UID=%d, DanmakuCount=%d", monitor.UID, stats.DanmakuCount)
 		m.sendLiveReport(monitor, &stats)
+	} else if featuresLiveReport {
+		log.Printf("直播报告跳过(无弹幕): UID=%d", monitor.UID)
 	}
 }
 
 // sendLiveStartNotification 发送开播通知
 func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku.LiveStartEvent) {
+	// 如果 LIVE 消息没有携带完整信息，通过 API 获取
+	title := event.Title
+	cover := event.Cover
+	areaName := event.AreaName
+
+	// LIVE 消息通常不携带封面和标题，需要通过 API 获取
+	if cover == "" || title == "" {
+		if roomInfo, err := m.apiClient.GetRoomInfo(monitor.RoomID); err == nil {
+			if title == "" {
+				title = roomInfo.Title
+			}
+			if cover == "" {
+				cover = roomInfo.Cover
+			}
+			if areaName == "" {
+				areaName = roomInfo.AreaName
+			}
+			log.Printf("从 API 获取直播间信息: RoomID=%d, Title=%s, Cover=%s", monitor.RoomID, title, cover)
+		} else {
+			log.Printf("获取直播间信息失败: %v", err)
+		}
+	}
+
 	// 生成开播卡片
 	cardData := &draw.LiveCardData{
 		UID:       monitor.UID,
 		Name:      monitor.Name,
 		RoomID:    monitor.RoomID,
-		Title:     event.Title,
-		CoverURL:  event.Cover,
-		AreaName:  event.AreaName,
+		Title:     title,
+		CoverURL:  cover,
+		AreaName:  areaName,
 		StartTime: event.Timestamp,
 	}
 
@@ -426,10 +460,14 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 func (m *Manager) sendLiveEndNotification(monitor *RoomMonitor, event *danmaku.LiveEndEvent) {
 	text := fmt.Sprintf("⚫ %s 下播了", monitor.Name)
 
+	log.Printf("sendLiveEndNotification: UID=%d, Targets=%d", monitor.UID, len(monitor.Targets))
+
 	for _, target := range monitor.Targets {
 		t := pusher.Target{Type: target.Type, ID: target.ID}
 		if err := m.pusher.SendText(t, text); err != nil {
-			log.Printf("发送下播通知失败: %v", err)
+			log.Printf("发送下播通知失败: Target=%s:%d, Error=%v", target.Type, target.ID, err)
+		} else {
+			log.Printf("发送下播通知成功: Target=%s:%d", target.Type, target.ID)
 		}
 	}
 }

@@ -41,12 +41,42 @@ func (c *Client) GetRoomInfo(roomID int64) (*LiveRoomInfo, error) {
 		return nil, err
 	}
 
-	var info LiveRoomInfo
-	if err := json.Unmarshal(resp.Data, &info); err != nil {
+	// API 返回的字段名与结构体不完全一致，需要手动解析
+	var data struct {
+		RoomID         int64  `json:"room_id"`
+		ShortID        int    `json:"short_id"`
+		UID            int64  `json:"uid"`
+		Title          string `json:"title"`
+		UserCover      string `json:"user_cover"` // 用户设置的封面
+		Keyframe       string `json:"keyframe"`   // 直播关键帧 (正在直播时有效)
+		LiveStatus     int    `json:"live_status"`
+		AreaName       string `json:"area_name"`
+		ParentAreaName string `json:"parent_area_name"`
+		LiveTime       string `json:"live_time"`
+		Online         int    `json:"online"`
+	}
+	if err := json.Unmarshal(resp.Data, &data); err != nil {
 		return nil, fmt.Errorf("解析直播间信息失败: %w", err)
 	}
 
-	return &info, nil
+	// 优先使用关键帧封面（正在直播时的实时画面），其次是用户设置的封面
+	cover := data.Keyframe
+	if cover == "" {
+		cover = data.UserCover
+	}
+
+	return &LiveRoomInfo{
+		RoomID:         data.RoomID,
+		ShortID:        data.ShortID,
+		UID:            data.UID,
+		Title:          data.Title,
+		Cover:          cover,
+		LiveStatus:     data.LiveStatus,
+		AreaName:       data.AreaName,
+		ParentAreaName: data.ParentAreaName,
+		LiveTime:       data.LiveTime,
+		OnlineNum:      data.Online,
+	}, nil
 }
 
 // GetRoomInfoByUID 通过 UID 获取直播间信息

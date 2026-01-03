@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/GEMILUXVII/BiliBeacon/assets"
-	"github.com/fogleman/gg"
 )
 
 const maxImageBytes = 5 * 1024 * 1024 // 5MB 防御性限制
@@ -46,167 +45,133 @@ type LiveEndCardData struct {
 	GuardCount   int
 }
 
-// DrawLiveStartCard 绘制开播通知卡片 (Premium 版本)
+// DrawLiveStartCard 绘制开播通知卡片 (完全模仿 bilibili-dynamic-mirai-plugin-tc 风格)
 func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	if theme == nil {
 		theme = DefaultTheme
 	}
 
-	// 卡片尺寸
-	width := 780
-	height := 520
-	cardMargin := 24.0
-	cardPadding := 26.0
+	// 卡片尺寸 (参照示例图片的比例)
+	width := 700
+	height := 580
+	cardMargin := 16.0
+	cardPadding := 20.0
 
 	canvas := NewCanvas(width, height, theme)
 
 	// 加载字体
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
-	// 1. 绘制渐变背景
+	// 1. 绘制渐变背景 (浅蓝到浅粉)
 	canvas.DrawGradientBackground()
 
-	// 2. 绘制高级卡片
+	// 2. 绘制主卡片 (白色圆角卡片)
 	cardX := cardMargin
 	cardY := cardMargin
 	cardW := float64(width) - cardMargin*2
 	cardH := float64(height) - cardMargin*2
-	canvas.DrawCardPremium(cardX, cardY, cardW, cardH, true)
 
-	// 内容起始位置
+	// 卡片阴影
+	canvas.DrawSoftShadow(cardX, cardY, cardW, cardH, 16, 10)
+
+	// 卡片背景
+	canvas.ctx.SetColor(color.White)
+	canvas.DrawRoundedRect(cardX, cardY, cardW, cardH, 16, true)
+
+	// 内容区域
 	contentX := cardX + cardPadding
-	contentY := cardY + cardPadding + 6 // 顶部装饰条下方
+	contentY := cardY + cardPadding
 
-	// 3. 顶部徽标行
+	// 3. 顶部 "直播" 徽章 (带 LIVE 图标)
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 
-	// LIVE 徽标 (粉红渐变)
-	canvas.DrawGradientBadge("🔴 直播中", contentX, contentY, []color.Color{
-		hexColor("#ff5c8a"),
-		hexColor("#ff8eb3"),
-	})
+	// 徽章背景 (浅紫色)
+	badgeW := 85.0
+	badgeH := 34.0
+	canvas.ctx.SetColor(hexColor("#E8E4F8"))
+	canvas.ctx.DrawRoundedRectangle(contentX, contentY, badgeW, badgeH, 8)
+	canvas.ctx.Fill()
 
-	// 房间号徽标 (蓝色渐变) - 右侧
-	canvas.DrawGradientBadge(fmt.Sprintf("NO. %d", data.RoomID), cardX+cardW-cardPadding-100, contentY, []color.Color{
-		hexColor("#21a1e7"),
-		hexColor("#48c7f0"),
-	})
+	// LIVE 图标 (三条竖线)
+	iconSize := 18.0
+	iconX := contentX + 12
+	iconY := contentY + (badgeH-iconSize)/2
+	canvas.DrawLiveIcon(iconX, iconY, iconSize, hexColor("#00CBFF"))
 
-	contentY += 44
+	// "直播" 文字
+	canvas.SetFontSize(15)
+	canvas.ctx.SetColor(hexColor("#6B5CE7"))
+	canvas.ctx.DrawString("直播", iconX+22, contentY+badgeH/2+5)
 
-	// 4. 主播信息行 (头像 + 名字 + 认证)
+	contentY += badgeH + 20
+
+	// 4. 主播信息区域 (头像 + 标题 + 时间)
 	faceImg, err := loadImageFromURL(data.FaceURL)
 	if err != nil || faceImg == nil {
 		faceImg, _ = assets.GetDefaultFace()
 	}
-	avatarSize := 76.0
+
+	avatarSize := 70.0
 	if faceImg != nil {
 		canvas.DrawCircleImagePremium(faceImg, contentX, contentY, avatarSize)
 	}
 
-	// 名字和认证信息
-	nameX := contentX + avatarSize + 16
-	nameY := contentY + 28
+	// 文本区域
+	textX := contentX + avatarSize + 18
+	textY := contentY + 28
 
+	// 标题 (大字粗体) - 直播间标题
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(22)
+	canvas.SetFontSize(24)
 	canvas.ctx.SetColor(theme.TextColor)
-	canvas.ctx.DrawString(data.Name, nameX, nameY)
 
-	// 认证图标
-	nameW, _ := canvas.MeasureString(data.Name)
-	iconX := nameX + nameW + 8
-	if data.Official >= 0 {
-		if icon, err := assets.GetOfficialIcon(data.Official); err == nil {
-			canvas.DrawImageFit(icon, iconX, nameY-16, 20, 20)
-			iconX += 24
-		}
+	title := data.Title
+	if title == "" {
+		title = data.Name + " 开播了"
 	}
-	if data.IsVIP {
-		_ = canvas.DrawIconScaled(assets.IconVIP, iconX, nameY-16, 18)
+	// 标题过长截断
+	if len([]rune(title)) > 16 {
+		title = string([]rune(title)[:16]) + "..."
 	}
+	canvas.ctx.DrawString(title, textX, textY)
 
-	// 分区和时间
+	// 主播名 + 日期时间
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(14)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
-	metaInfo := fmt.Sprintf("%s · %s 开播", data.AreaName, data.StartTime.Format("01-02 15:04"))
-	canvas.ctx.DrawString(metaInfo, nameX, nameY+22)
+	infoText := fmt.Sprintf("%s  %s", data.Name, data.StartTime.Format("2006年01月02日 15:04:05"))
+	canvas.ctx.DrawString(infoText, textX, textY+28)
 
-	contentY += avatarSize + 16
+	contentY += avatarSize + 24
 
-	// 5. 封面图片区域
+	// 5. 封面图片 (全宽，贴近卡片边缘)
 	coverImg := loadCoverImage(data.CoverURL)
-	coverW := cardW - cardPadding*2
-	coverH := coverW * 9 / 16
-	coverX := contentX
+
+	// 封面区域：左右贴卡片边缘，底部贴边
+	coverX := cardX
 	coverY := contentY
+	coverW := cardW
+	coverH := cardY + cardH - coverY
 
-	// 绘制带阴影的圆角封面
-	canvas.DrawImageWithShadow(coverImg, coverX, coverY, coverW, coverH, 16, 18, 4)
-
-	// 封面上的 LIVE 角标
+	// 绘制封面 (底部圆角)
 	canvas.ctx.Push()
-	canvas.ctx.DrawRoundedRectangle(coverX, coverY, coverW, coverH, 16)
+
+	// 创建底部圆角的裁剪区域
+	radius := 16.0
+	canvas.ctx.MoveTo(coverX, coverY)
+	canvas.ctx.LineTo(coverX+coverW, coverY)
+	canvas.ctx.LineTo(coverX+coverW, coverY+coverH-radius)
+	canvas.ctx.QuadraticTo(coverX+coverW, coverY+coverH, coverX+coverW-radius, coverY+coverH)
+	canvas.ctx.LineTo(coverX+radius, coverY+coverH)
+	canvas.ctx.QuadraticTo(coverX, coverY+coverH, coverX, coverY+coverH-radius)
+	canvas.ctx.LineTo(coverX, coverY)
+	canvas.ctx.ClosePath()
 	canvas.ctx.Clip()
 
-	// 角标背景
-	badgeW := 90.0
-	badgeH := 30.0
-	grad := gg.NewLinearGradient(coverX+12, coverY+12, coverX+12+badgeW, coverY+12)
-	grad.AddColorStop(0, hexColor("#ff5c8a"))
-	grad.AddColorStop(1, hexColor("#ff8eb3"))
-	canvas.ctx.SetFillStyle(grad)
-	canvas.ctx.DrawRoundedRectangle(coverX+12, coverY+12, badgeW, badgeH, 15)
-	canvas.ctx.Fill()
-
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(12)
-	canvas.ctx.SetColor(color.White)
-	canvas.ctx.DrawStringAnchored("LIVE · 直播", coverX+12+badgeW/2, coverY+12+badgeH/2, 0.5, 0.35)
-
-	// 封面底部信息栏 (渐变遮罩)
-	infoBarH := 40.0
-	infoGrad := gg.NewLinearGradient(coverX, coverY+coverH-infoBarH, coverX, coverY+coverH)
-	infoGrad.AddColorStop(0, color.RGBA{0, 0, 0, 0})
-	infoGrad.AddColorStop(1, color.RGBA{0, 0, 0, 140})
-	canvas.ctx.SetFillStyle(infoGrad)
-	canvas.ctx.DrawRectangle(coverX, coverY+coverH-infoBarH, coverW, infoBarH)
-	canvas.ctx.Fill()
-
-	// 底部信息文字
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(12)
-	canvas.ctx.SetColor(color.White)
-	canvas.ctx.DrawString(fmt.Sprintf("%s · %s 开播", data.AreaName, data.StartTime.Format("01-02 15:04")), coverX+14, coverY+coverH-14)
+	// 绘制封面图片
+	canvas.DrawImageCover(coverImg, coverX, coverY, coverW, coverH)
 
 	canvas.ctx.Pop()
-
-	contentY += coverH + 20
-
-	// 6. 标题
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(20)
-	canvas.ctx.SetColor(theme.TextColor)
-
-	// 标题换行处理
-	titleLines := wrapText(data.Title, 38)
-	for i, line := range titleLines {
-		if i >= 2 {
-			break
-		}
-		canvas.ctx.DrawString(line, contentX, contentY+float64(i)*26)
-	}
-
-	_ = contentY // unused after this point
-
-	// 7. 底部信息
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(12)
-	canvas.ctx.SetColor(hexColor("#7e8696"))
-	footerY := cardY + cardH - cardPadding
-	canvas.ctx.DrawString(fmt.Sprintf("UID: %d", data.UID), contentX, footerY)
-	canvas.ctx.DrawStringAnchored(fmt.Sprintf("Room: %d", data.RoomID), cardX+cardW-cardPadding, footerY, 1, 0)
 
 	return encodePNG(canvas.Image())
 }

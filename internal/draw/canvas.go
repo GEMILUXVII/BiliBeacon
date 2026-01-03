@@ -388,6 +388,37 @@ func (c *Canvas) DrawIconScaled(name string, x, y, size float64) error {
 	return nil
 }
 
+// DrawLiveIcon 绘制直播图标 (三条竖线，模仿 bilibili-dynamic-mirai-plugin-tc 的 LIVE.svg)
+func (c *Canvas) DrawLiveIcon(x, y, size float64, col color.Color) {
+	// 原始 SVG viewBox: 0 0 18 20
+	// 三条圆角竖线，从左到右高度分别为: 12, 20, 15
+	scale := size / 20.0 // 以最大高度 20 为基准
+	barWidth := 4.0 * scale
+	gap := 3.0 * scale
+	radius := 2.0 * scale
+
+	c.ctx.SetColor(col)
+
+	// 第一条 (高度 12，从 y+8 开始)
+	bar1H := 12.0 * scale
+	bar1Y := y + (20.0-12.0)*scale // 底部对齐到 y+20
+	c.ctx.DrawRoundedRectangle(x, bar1Y, barWidth, bar1H, radius)
+	c.ctx.Fill()
+
+	// 第二条 (高度 20，从 y+0 开始)
+	bar2X := x + barWidth + gap
+	bar2H := 20.0 * scale
+	c.ctx.DrawRoundedRectangle(bar2X, y, barWidth, bar2H, radius)
+	c.ctx.Fill()
+
+	// 第三条 (高度 15，从 y+5 开始)
+	bar3X := bar2X + barWidth + gap
+	bar3H := 15.0 * scale
+	bar3Y := y + (20.0-15.0)*scale
+	c.ctx.DrawRoundedRectangle(bar3X, bar3Y, barWidth, bar3H, radius)
+	c.ctx.Fill()
+}
+
 // DrawImageFit 绘制图片并适应指定区域 (保持比例)
 func (c *Canvas) DrawImageFit(img image.Image, x, y, w, h float64) {
 	bounds := img.Bounds()
