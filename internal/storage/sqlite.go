@@ -29,6 +29,15 @@ func NewSQLiteStorage(dbPath string) (*SQLiteStorage, error) {
 		return nil, fmt.Errorf("打开数据库失败: %w", err)
 	}
 
+	// SQLite 仅支持单写，开启 WAL 并放宽同步等级，设置 busy_timeout 以减少锁冲突
+	if _, err := db.Exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;`); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("初始化 SQLite PRAGMA 失败: %w", err)
+	}
+	// 保守连接池，避免并发写放大锁冲突
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
 	s := &SQLiteStorage{db: db}
 	if err := s.init(); err != nil {
 		db.Close()
@@ -131,6 +140,10 @@ func (s *SQLiteStorage) GetLiveSessionsByUID(uid int64, limit int) ([]*LiveSessi
 			return nil, err
 		}
 		sessions = append(sessions, s)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return sessions, nil

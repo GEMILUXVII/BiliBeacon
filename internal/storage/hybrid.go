@@ -3,6 +3,7 @@ package storage
 import (
 	"fmt"
 	"log"
+	"sync"
 	"time"
 )
 
@@ -10,6 +11,7 @@ import (
 type HybridStorage struct {
 	cache   *ValkeyStorage
 	persist *SQLiteStorage
+	local   *inProcessLock
 }
 
 // HybridConfig 混合存储配置
@@ -51,6 +53,7 @@ func NewHybridStorage(cfg *HybridConfig) (*HybridStorage, error) {
 	return &HybridStorage{
 		cache:   cache,
 		persist: persist,
+		local:   newInProcessLock(),
 	}, nil
 }
 
@@ -198,7 +201,7 @@ func (h *HybridStorage) HasDynamic(dynamicID string) (bool, error) {
 // TryLock 尝试获取锁 (需要 Valkey)
 func (h *HybridStorage) TryLock(key string, ttl time.Duration) bool {
 	if h.cache == nil {
-		return true // 无缓存时默认获取成功
+		return h.local.TryLock(key, ttl)
 	}
 	ok, _ := h.cache.TryLock(key, ttl)
 	return ok
@@ -211,4 +214,38 @@ func (h *HybridStorage) Unlock(key string) {
 			log.Printf("unlock cache error: %v", err)
 		}
 	}
+	// 释放本地锁，允许单实例场景防抖
+	h.local.Unlock(key)
+}
+
+// inProcessLock 仅用于无缓存场景的本地互斥，避免单实例重复推送
+type inProcessLock struct {
+	mu   sync.Mutex
+	data map[string]time.Time
+}
+
+func newInProcessLock() *inProcessLock {
+	return &inProcessLock{data: make(map[string]time.Time)}
+}
+
+func (l *inProcessLock) TryLock(key string, ttl time.Duration) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	if exp, ok := l.data[key]; ok && exp.After(now) {
+		return false
+	}
+
+	if ttl <= 0 {
+		ttl = 5 * time.Second
+	}
+	l.data[key] = now.Add(ttl)
+	return true
+}
+
+func (l *inProcessLock) Unlock(key string) {
+	l.mu.Lock()
+	delete(l.data, key)
+	l.mu.Unlock()
 }
