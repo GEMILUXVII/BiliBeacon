@@ -353,6 +353,24 @@ func (c *Canvas) DrawCircleImage(img image.Image, x, y, size float64) {
 	c.ctx.Stroke()
 }
 
+// DrawCircleImageSimple 绘制圆形图片 (无边框无阴影)
+func (c *Canvas) DrawCircleImageSimple(img image.Image, x, y, size float64) {
+	// 创建圆形遮罩
+	mask := gg.NewContext(int(size), int(size))
+	mask.DrawCircle(size/2, size/2, size/2)
+	mask.Clip()
+
+	// 缩放图片
+	bounds := img.Bounds()
+	scale := size / math.Max(float64(bounds.Dx()), float64(bounds.Dy()))
+
+	mask.Scale(scale, scale)
+	mask.DrawImageAnchored(img, int(size/2/scale), int(size/2/scale), 0.5, 0.5)
+
+	// 绘制到主画布
+	c.ctx.DrawImage(mask.Image(), int(x), int(y))
+}
+
 // DrawBadge 绘制标签
 func (c *Canvas) DrawBadge(text string, x, y float64, bgColor color.Color) {
 	c.SetFontSize(20)

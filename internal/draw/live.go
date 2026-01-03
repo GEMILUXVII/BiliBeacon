@@ -51,16 +51,16 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 		theme = DefaultTheme
 	}
 
-	// 尺寸配置
-	width := 700
-	cardMargin := 20.0
-	cardPadding := 24.0
-	cardArc := 16.0
-	badgeHeight := 32.0
-	badgeArc := 8.0
+	// 尺寸配置 (高清版本)
+	width := 1000
+	cardMargin := 28.0
+	cardPadding := 32.0
+	cardArc := 20.0
+	badgeHeight := 42.0
+	badgeArc := 10.0
 
 	// 头像区域高度
-	avatarAreaH := 90.0
+	avatarAreaH := 120.0
 	// 封面高度 (16:9)
 	coverW := float64(width) - cardMargin*2
 	coverH := coverW * 9 / 16
@@ -87,12 +87,12 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 
 	// 3. 左上角徽章 (与卡片顶部对齐)
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(14)
+	canvas.SetFontSize(18) // 高清版本
 
 	badgeText := "直播"
 	textW, _ := canvas.ctx.MeasureString(badgeText)
-	iconSize := 16
-	badgePadW := 14.0
+	iconSize := 22 // 高清版本
+	badgePadW := 18.0
 	leftBadgeW := float64(iconSize) + textW + badgePadW*2.5
 
 	leftBadgeX := cardX
@@ -122,7 +122,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 
 	// 徽章文字
 	canvas.ctx.SetColor(hexColor("#6750A4"))
-	canvas.ctx.DrawString(badgeText, iconX+float64(iconSize)+6, leftBadgeY+badgeHeight/2+5)
+	canvas.ctx.DrawString(badgeText, iconX+float64(iconSize)+8, leftBadgeY+badgeHeight/2+6)
 
 	// 4. 右上角徽章 (房间号)
 	roomText := fmt.Sprintf("%d", data.RoomID)
@@ -148,49 +148,53 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.SetColor(color.White)
 	canvas.ctx.DrawStringAnchored(roomText, rightBadgeX+rightBadgeW/2, rightBadgeY+badgeHeight/2, 0.5, 0.35)
 
-	// 5. 头像区域
+	// 5. 头像区域 - 垂直居中于 avatarAreaH
 	contentX := cardX + cardPadding
-	contentY := cardY + cardPadding
+
+	// 头像大小
+	avatarSize := 76.0 // 高清版本
+
+	// 计算头像在 avatarAreaH 中垂直居中的位置
+	avatarY := cardY + (avatarAreaH-avatarSize)/2
 
 	faceImg, err := loadImageFromURL(data.FaceURL)
 	if err != nil || faceImg == nil {
 		faceImg, _ = assets.GetDefaultFace()
 	}
 
-	avatarSize := 56.0
 	if faceImg != nil {
-		canvas.DrawCircleImagePremium(faceImg, contentX, contentY, avatarSize)
+		canvas.DrawCircleImageSimple(faceImg, contentX, avatarY, avatarSize)
 	}
 
 	// 标题和时间 - 垂直居中于头像
-	textX := contentX + avatarSize + 16
+	textX := contentX + avatarSize + 20
 
 	// 计算文字区域垂直居中位置
-	// 两行文字：标题(20px) + 间距(8px) + 信息(13px) ≈ 41px
-	textBlockH := 20.0 + 8.0 + 13.0
-	textStartY := contentY + (avatarSize-textBlockH)/2
+	// 两行文字：标题(26px) + 间距(10px) + 信息(16px) ≈ 52px
+	textBlockH := 26.0 + 10.0 + 16.0
+	textStartY := avatarY + (avatarSize-textBlockH)/2
 
 	// 标题
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(20)
+	canvas.SetFontSize(26)
 	canvas.ctx.SetColor(theme.TextColor)
 
 	title := data.Title
 	if title == "" {
 		title = data.Name + " 开播了"
 	}
-	if len([]rune(title)) > 20 {
-		title = string([]rune(title)[:20]) + "..."
+	if len([]rune(title)) > 22 {
+		title = string([]rune(title)[:22]) + "..."
 	}
-	titleY := textStartY + 20 // 基线位置
+	titleY := textStartY + 26 // 基线位置
 	canvas.ctx.DrawString(title, textX, titleY)
 
 	// 主播名+时间
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(13)
+	canvas.SetFontSize(16)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	infoText := fmt.Sprintf("%s  %s", data.Name, data.StartTime.Format("2006年01月02日 15:04:05"))
-	canvas.ctx.DrawString(infoText, textX, titleY+21)
+	canvas.ctx.DrawString(infoText, textX, titleY+26)
 
 	// 6. 封面区域 (全宽，底部圆角)
 	coverImg := loadCoverImage(data.CoverURL)
