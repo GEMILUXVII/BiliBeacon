@@ -178,6 +178,129 @@ func (c *Canvas) DrawCard(x, y, w, h float64) {
 	c.DrawRoundedRect(x, y, w, h, c.theme.BorderRadius, false)
 }
 
+// DrawSoftShadow 绘制柔和阴影 (多层模拟 CSS box-shadow blur)
+func (c *Canvas) DrawSoftShadow(x, y, w, h, radius, shadowSize float64) {
+	layers := 5
+	for i := layers; i >= 1; i-- {
+		offset := float64(i) * shadowSize / float64(layers)
+		alpha := uint8(10 + (layers-i)*8) // 渐变透明度
+		c.ctx.SetColor(color.RGBA{0, 0, 0, alpha})
+		c.ctx.DrawRoundedRectangle(x+offset/2, y+offset, w+offset, h+offset, radius+offset/2)
+		c.ctx.Fill()
+	}
+}
+
+// DrawGradientBadge 绘制渐变标签
+func (c *Canvas) DrawGradientBadge(text string, x, y float64, colors []color.Color) {
+	c.SetFontSize(13)
+	tw, _ := c.ctx.MeasureString(text)
+	paddingX := 14.0
+	h := 28.0
+	w := tw + paddingX*2
+	radius := h / 2
+
+	// 渐变背景
+	grad := gg.NewLinearGradient(x, y, x+w, y)
+	for i, col := range colors {
+		stop := float64(i) / float64(len(colors)-1)
+		grad.AddColorStop(stop, col)
+	}
+	c.ctx.SetFillStyle(grad)
+	c.ctx.DrawRoundedRectangle(x, y, w, h, radius)
+	c.ctx.Fill()
+
+	// 阴影效果
+	c.ctx.SetColor(color.RGBA{0, 0, 0, 40})
+	c.ctx.DrawRoundedRectangle(x+1, y+2, w, h, radius)
+	// Don't fill, just for layered effect below
+
+	// 重新绘制渐变
+	c.ctx.SetFillStyle(grad)
+	c.ctx.DrawRoundedRectangle(x, y, w, h, radius)
+	c.ctx.Fill()
+
+	// 文本 (白色加粗)
+	c.ctx.SetColor(color.White)
+	c.ctx.DrawStringAnchored(text, x+w/2, y+h/2, 0.5, 0.35)
+}
+
+// DrawTopGradientBar 绘制顶部装饰渐变条
+func (c *Canvas) DrawTopGradientBar(x, y, w, h float64, colors []color.Color) {
+	grad := gg.NewLinearGradient(x, y, x+w, y)
+	for i, col := range colors {
+		stop := float64(i) / float64(len(colors)-1)
+		grad.AddColorStop(stop, col)
+	}
+	c.ctx.SetFillStyle(grad)
+	c.ctx.DrawRectangle(x, y, w, h)
+	c.ctx.Fill()
+}
+
+// DrawCardPremium 绘制高级卡片 (带柔和阴影和渐变背景)
+func (c *Canvas) DrawCardPremium(x, y, w, h float64, showTopBar bool) {
+	// 柔和阴影
+	c.DrawSoftShadow(x, y, w, h, c.theme.BorderRadius, 14)
+
+	// 卡片背景 (微渐变)
+	grad := gg.NewLinearGradient(x, y, x, y+h)
+	grad.AddColorStop(0, color.White)
+	grad.AddColorStop(1, hexColor("#f8fafc"))
+	c.ctx.SetFillStyle(grad)
+	c.ctx.DrawRoundedRectangle(x, y, w, h, c.theme.BorderRadius)
+	c.ctx.Fill()
+
+	// 顶部装饰条
+	if showTopBar {
+		c.ctx.Push()
+		c.ctx.DrawRoundedRectangle(x, y, w, h, c.theme.BorderRadius)
+		c.ctx.Clip()
+		c.DrawTopGradientBar(x, y, w, 6, []color.Color{
+			hexColor("#fb7299"), // 粉色
+			hexColor("#1fa2ff"), // 蓝色
+		})
+		c.ctx.Pop()
+	}
+
+	// 边框
+	c.ctx.SetColor(hexColor("#e8edf3"))
+	c.ctx.SetLineWidth(1)
+	c.DrawRoundedRect(x, y, w, h, c.theme.BorderRadius, false)
+}
+
+// DrawCircleImagePremium 绘制高级圆形头像 (带白色边框环和阴影)
+func (c *Canvas) DrawCircleImagePremium(img image.Image, x, y, size float64) {
+	// 外圈阴影
+	c.ctx.SetColor(color.RGBA{0, 0, 0, 30})
+	c.ctx.DrawCircle(x+size/2+2, y+size/2+3, size/2+4)
+	c.ctx.Fill()
+
+	// 白色边框环
+	c.ctx.SetColor(color.White)
+	c.ctx.DrawCircle(x+size/2, y+size/2, size/2+3)
+	c.ctx.Fill()
+
+	// 创建圆形遮罩
+	mask := gg.NewContext(int(size), int(size))
+	mask.DrawCircle(size/2, size/2, size/2)
+	mask.Clip()
+
+	// 缩放图片
+	bounds := img.Bounds()
+	scale := size / math.Max(float64(bounds.Dx()), float64(bounds.Dy()))
+
+	mask.Scale(scale, scale)
+	mask.DrawImageAnchored(img, int(size/2/scale), int(size/2/scale), 0.5, 0.5)
+
+	// 绘制到主画布
+	c.ctx.DrawImage(mask.Image(), int(x), int(y))
+}
+
+// DrawSecondaryTextCentered 绘制居中的次要文本
+func (c *Canvas) DrawSecondaryTextCentered(text string, x, y float64) {
+	c.ctx.SetColor(c.theme.SecondaryTextColor)
+	c.ctx.DrawStringAnchored(text, x, y, 0.5, 0.5)
+}
+
 // DrawText 绘制文本
 func (c *Canvas) DrawText(text string, x, y float64) {
 	c.ctx.SetColor(c.theme.TextColor)
