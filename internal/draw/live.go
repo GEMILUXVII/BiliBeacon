@@ -61,9 +61,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas := NewCanvas(width, height, theme)
 
 	// 加载字体
-	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
-		// fallback
-	}
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
 	// 1. 绘制渐变背景
 	canvas.DrawGradientBackground()
@@ -80,7 +78,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	contentY := cardY + cardPadding + 6 // 顶部装饰条下方
 
 	// 3. 顶部徽标行
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 
 	// LIVE 徽标 (粉红渐变)
 	canvas.DrawGradientBadge("🔴 直播中", contentX, contentY, []color.Color{
@@ -110,7 +108,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	nameX := contentX + avatarSize + 16
 	nameY := contentY + 28
 
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(22)
 	canvas.ctx.SetColor(theme.TextColor)
 	canvas.ctx.DrawString(data.Name, nameX, nameY)
@@ -129,7 +127,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	}
 
 	// 分区和时间
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(14)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	metaInfo := fmt.Sprintf("%s · %s 开播", data.AreaName, data.StartTime.Format("01-02 15:04"))
@@ -162,7 +160,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.DrawRoundedRectangle(coverX+12, coverY+12, badgeW, badgeH, 15)
 	canvas.ctx.Fill()
 
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(12)
 	canvas.ctx.SetColor(color.White)
 	canvas.ctx.DrawStringAnchored("LIVE · 直播", coverX+12+badgeW/2, coverY+12+badgeH/2, 0.5, 0.35)
@@ -177,7 +175,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.Fill()
 
 	// 底部信息文字
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(12)
 	canvas.ctx.SetColor(color.White)
 	canvas.ctx.DrawString(fmt.Sprintf("%s · %s 开播", data.AreaName, data.StartTime.Format("01-02 15:04")), coverX+14, coverY+coverH-14)
@@ -187,7 +185,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	contentY += coverH + 20
 
 	// 6. 标题
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(20)
 	canvas.ctx.SetColor(theme.TextColor)
 
@@ -200,10 +198,10 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 		canvas.ctx.DrawString(line, contentX, contentY+float64(i)*26)
 	}
 
-	contentY += float64(min(len(titleLines), 2))*26 + 16
+	_ = contentY // unused after this point
 
 	// 7. 底部信息
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(12)
 	canvas.ctx.SetColor(hexColor("#7e8696"))
 	footerY := cardY + cardH - cardPadding
@@ -236,13 +234,6 @@ func loadCoverImage(urlStr string) image.Image {
 	return pl
 }
 
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 // DrawLiveEndCard 绘制下播总结卡片 (Premium 版本)
 func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	if theme == nil {
@@ -258,9 +249,7 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	canvas := NewCanvas(width, height, theme)
 
 	// 加载字体
-	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
-		// fallback
-	}
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
 	// 1. 绘制渐变背景
 	canvas.DrawGradientBackground()
@@ -277,7 +266,7 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	contentY := cardY + cardPadding + 6
 
 	// 3. 顶部徽标行
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 
 	// 直播结束徽标 (灰色渐变)
 	canvas.DrawGradientBadge("📺 直播结束", contentX, contentY, []color.Color{
@@ -309,7 +298,7 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	contentY += avatarSize + 12
 
 	// 主播名
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(24)
 	canvas.ctx.SetColor(theme.TextColor)
 	canvas.ctx.DrawStringAnchored(data.Name, centerX, contentY, 0.5, 0.5)
@@ -317,7 +306,7 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	contentY += 28
 
 	// 标题
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(16)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	titleText := data.Title
@@ -339,13 +328,13 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	canvas.DrawRoundedRect(panelX, panelY, panelW, panelH, 18, true)
 
 	// 时长标签
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(14)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	canvas.ctx.DrawStringAnchored("本次直播时长", centerX, panelY+30, 0.5, 0.5)
 
 	// 时长数值 (大号金色)
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(42)
 	canvas.ctx.SetColor(hexColor("#ffb300"))
 	hours := int(data.Duration.Hours())
@@ -382,20 +371,20 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 		itemCenterX := panelX + colW*float64(i) + colW/2
 
 		// 数值
-		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(26)
 		canvas.ctx.SetColor(hexColor(item.color))
 		canvas.ctx.DrawStringAnchored(item.val, itemCenterX, statsY, 0.5, 0.5)
 
 		// 标签
-		canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(13)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
 		canvas.ctx.DrawStringAnchored(item.label, itemCenterX, statsY+26, 0.5, 0.5)
 	}
 
 	// 6. 底部信息
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(12)
 	canvas.ctx.SetColor(hexColor("#7e8696"))
 	footerY := cardY + cardH - cardPadding

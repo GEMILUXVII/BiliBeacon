@@ -81,9 +81,7 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	canvas := NewCanvas(width, height, theme)
 
 	// 加载嵌入字体
-	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
-		// fallback
-	}
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
 	canvas.DrawGradientBackground()
 
@@ -164,7 +162,7 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 
 		// Title
 		titleX := mediaX + vW + 20
-		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(20)
 		canvas.ctx.SetColor(theme.TextColor)
 
@@ -178,7 +176,7 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 		}
 
 		// Stats / Duration
-		canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(16)
 		canvas.DrawSecondaryText(fmt.Sprintf("时长: %ds", data.VideoDuration), titleX, mediaY+vH-40)
 		canvas.DrawSecondaryText(fmt.Sprintf("%d观看 · %d弹幕", data.VideoPlay, data.VideoDanmaku), titleX, mediaY+vH-15)
@@ -218,28 +216,6 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	return encodePNG(canvas.Image())
 }
 
-// calculateContentHeight 计算内容区域高度
-func calculateContentHeight(content string, maxWidth int) int {
-	if content == "" {
-		return 0
-	}
-	lines := len(wrapText(content, 60))
-	if lines > 10 {
-		lines = 10
-	}
-	return lines * 25
-}
-
-// calculateImageAreaHeight 计算图片区域高度
-func calculateImageAreaHeight(imageCount, maxWidth int) int {
-	if imageCount == 0 {
-		return 0
-	}
-	// 简化计算：每行3张图
-	rows := (imageCount + 2) / 3
-	return rows * 200
-}
-
 // formatRelativeTime 格式化相对时间
 func formatRelativeTime(t time.Time) string {
 	diff := time.Since(t)
@@ -253,22 +229,6 @@ func formatRelativeTime(t time.Time) string {
 		return fmt.Sprintf("%d天前", int(diff.Hours()/24))
 	}
 	return t.Format("01-02 15:04")
-}
-
-// getDynamicTypeColor 获取动态类型对应的颜色
-func getDynamicTypeColor(dynamicType string) color.Color {
-	colors := map[string]string{
-		"视频": "#00A1D6",
-		"图文": "#8BC34A",
-		"文字": "#9C27B0",
-		"转发": "#FF9800",
-		"专栏": "#E91E63",
-		"直播": "#FF6B6B",
-	}
-	if hex, ok := colors[dynamicType]; ok {
-		return hexColor(hex)
-	}
-	return hexColor("#666666")
 }
 
 // wrapText 简单文本换行
@@ -349,9 +309,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	canvas := NewCanvas(width, height, theme)
 
 	// 加载嵌入字体
-	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
-		// fallback: 继续使用系统字体
-	}
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
 	canvas.DrawGradientBackground()
 
@@ -385,7 +343,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	infoY := 60.0
 
 	canvas.ctx.SetColor(color.White)
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(36)
 	canvas.DrawText(data.Name, infoX, infoY)
 
@@ -393,7 +351,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	canvas.DrawText(data.Title, infoX, infoY+40)
 
 	// Time
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(20)
 	canvas.ctx.SetColor(hexColor("#EEEEEE"))
 	duration := data.EndTime.Sub(data.StartTime)
@@ -429,12 +387,12 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 		// canvas.LoadEmbeddedFontToCanvas(assets.FontEmoji)
 		// canvas.DrawTextCentered(item.icon, x, statsY+40)
 
-		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(40)
 		canvas.ctx.SetColor(hexColor(item.color))
 		canvas.DrawTextCentered(item.value, x, statsY+60)
 
-		canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(18)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
 		canvas.DrawTextCentered(item.label, x, statsY+95)
@@ -447,12 +405,12 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 
 	// Box 1: Danmaku
 	canvas.DrawCard(theme.CardMargin, rankY, halfW, rankH)
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(24)
 	canvas.ctx.SetColor(theme.TextColor)
 	canvas.DrawText("🏆 弹幕榜 Top 5", theme.CardMargin+20, rankY+40)
 
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(20)
 	for i, item := range data.DanmakuRank {
 		if i >= 5 {
@@ -477,12 +435,12 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	// Box 2: Gift
 	box2X := theme.CardMargin + halfW + theme.CardMargin
 	canvas.DrawCard(box2X, rankY, halfW, rankH)
-	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(24)
 	canvas.ctx.SetColor(theme.TextColor)
 	canvas.DrawText("💰 礼物榜 Top 5", box2X+20, rankY+40)
 
-	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(20)
 	for i, item := range data.GiftRank {
 		if i >= 5 {
@@ -507,7 +465,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 		wordCloudH := 500.0 // Taller
 		canvas.DrawCard(theme.CardMargin, wordCloudY, float64(width)-theme.CardMargin*2, wordCloudH)
 
-		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(24)
 		canvas.ctx.SetColor(theme.TextColor)
 		canvas.DrawText("💬 弹幕热词", theme.CardMargin+20, wordCloudY+40)
