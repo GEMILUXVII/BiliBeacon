@@ -162,8 +162,13 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 		canvas.DrawCircleImagePremium(faceImg, contentX, contentY, avatarSize)
 	}
 
-	// 标题和时间
+	// 标题和时间 - 垂直居中于头像
 	textX := contentX + avatarSize + 16
+
+	// 计算文字区域垂直居中位置
+	// 两行文字：标题(20px) + 间距(8px) + 信息(13px) ≈ 41px
+	textBlockH := 20.0 + 8.0 + 13.0
+	textStartY := contentY + (avatarSize-textBlockH)/2
 
 	// 标题
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
@@ -177,7 +182,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	if len([]rune(title)) > 20 {
 		title = string([]rune(title)[:20]) + "..."
 	}
-	titleY := contentY + 22
+	titleY := textStartY + 20 // 基线位置
 	canvas.ctx.DrawString(title, textX, titleY)
 
 	// 主播名+时间
@@ -185,7 +190,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.SetFontSize(13)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	infoText := fmt.Sprintf("%s  %s", data.Name, data.StartTime.Format("2006年01月02日 15:04:05"))
-	canvas.ctx.DrawString(infoText, textX, titleY+24)
+	canvas.ctx.DrawString(infoText, textX, titleY+21)
 
 	// 6. 封面区域 (全宽，底部圆角)
 	coverImg := loadCoverImage(data.CoverURL)
