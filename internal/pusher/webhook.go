@@ -102,8 +102,8 @@ func (p *WebhookPusher) SendEvent(event string, data interface{}) error {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("Webhook 返回错误: %d", resp.StatusCode)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("Webhook HTTP %d", resp.StatusCode)
 	}
 
 	return nil
