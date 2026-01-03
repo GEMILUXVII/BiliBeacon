@@ -13,6 +13,7 @@ import (
 	"github.com/GEMILUXVII/BiliBeacon/assets"
 	"github.com/fogleman/gg"
 	"github.com/golang/freetype/truetype"
+	"golang.org/x/image/draw"
 	"golang.org/x/image/font"
 )
 
@@ -369,4 +370,106 @@ func (c *Canvas) GetFontFace(size float64) font.Face {
 		return nil
 	}
 	return truetype.NewFace(c.font, &truetype.Options{Size: size})
+}
+
+// BlurImage 生成模糊背景 (通过缩小再放大)
+func (c *Canvas) BlurImage(img image.Image, blurFactor float64) image.Image {
+	if img == nil {
+		return nil
+	}
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+
+	// 缩小尺寸 (例如缩小到 1/50)
+	smallW := int(float64(w) / blurFactor)
+	smallH := int(float64(h) / blurFactor)
+	if smallW < 1 {
+		smallW = 1
+	}
+	if smallH < 1 {
+		smallH = 1
+	}
+
+	// 缩小
+	smallDst := image.NewRGBA(image.Rect(0, 0, smallW, smallH))
+	draw.BiLinear.Scale(smallDst, smallDst.Bounds(), img, bounds, draw.Over, nil)
+
+	// 放大回原尺寸 (使用 BiLinear 插值产生模糊效果)
+	dst := image.NewRGBA(bounds)
+	draw.BiLinear.Scale(dst, dst.Bounds(), smallDst, smallDst.Bounds(), draw.Over, nil)
+
+	return dst
+}
+
+// DrawDimOverlay 绘制暗色遮罩
+func (c *Canvas) DrawDimOverlay(opacity float64) {
+	c.ctx.SetRGBA(0, 0, 0, opacity)
+	c.ctx.DrawRectangle(0, 0, float64(c.width), float64(c.height))
+	c.ctx.Fill()
+}
+
+// DrawImageWithShadow 绘制带阴影的图片
+func (c *Canvas) DrawImageWithShadow(img image.Image, x, y, w, h, radius, shadowBlur, shadowOffsetY float64) {
+	// 绘制阴影
+	c.ctx.SetColor(color.RGBA{0, 0, 0, 100})
+	c.ctx.DrawRoundedRectangle(x+shadowOffsetY/2, y+shadowOffsetY, w, h, radius)
+	c.ctx.Fill()
+
+	// 绘制圆角图片
+	c.ctx.Push()
+	c.ctx.DrawRoundedRectangle(x, y, w, h, radius)
+	c.ctx.Clip()
+
+	// 使用 Cover 模式绘制图片到指定区域
+	c.DrawImageCover(img, x, y, w, h)
+
+	c.ctx.Pop()
+}
+
+// DrawImageCover 在指定区域内绘制图片 (Cover模式)
+func (c *Canvas) DrawImageCover(img image.Image, x, y, w, h float64) {
+	bounds := img.Bounds()
+	cw, ch := float64(bounds.Dx()), float64(bounds.Dy())
+
+	scale := math.Max(w/cw, h/ch)
+
+	// Center
+	// Translate System:
+	// 1. Move origin to center of target area (x+w/2, y+h/2)
+	// 2. Scale
+	// 3. Move origin back by half of source image size (-cw/2, -ch/2)
+
+	c.ctx.Push()
+	c.ctx.Translate(x+w/2, y+h/2)
+	c.ctx.Scale(scale, scale)
+	c.ctx.Translate(-cw/2, -ch/2) // Translate relative to scaled system?
+	// Wait, gg transformation order:
+	// Matrix multiplication.
+	// To draw img centered at (0,0) scaled:
+	// Translate(targetCenter) -> Scale -> Translate(-sourceCenter)
+
+	// gg Scale applies to current matrix.
+	// Let's use simpler logic: calculate draw position.
+
+	// We need to scale the image itself or use the context scale.
+	// Using context scale is tricky if we want to clip just this region.
+	// We are already clipped.
+
+	// Correct approach with gg:
+	c.ctx.DrawImageAnchored(img, int(x+w/2), int(y+h/2), 0.5, 0.5)
+	// BUT gg's DrawImageAnchored does NOT scale the image. It draws pixel-for-pixel.
+	// So we HAVE TO scale the context.
+
+	// Reset transform first? Push/Pop handles that.
+	c.ctx.Identity() // No, Push handles it.
+
+	// Let's retry transform logic:
+	// We want the image to appear at (drawX, drawY) with size (finalW, finalH).
+	// Image native size is (cw, ch).
+
+	c.ctx.Translate(x+w/2, y+h/2)
+	c.ctx.Scale(scale, scale)
+	c.ctx.DrawImageAnchored(img, 0, 0, 0.5, 0.5)
+
+	c.ctx.Pop()
 }

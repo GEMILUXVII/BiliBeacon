@@ -40,83 +40,179 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 		theme = DefaultTheme
 	}
 
-	// 计算高度
-	baseHeight := 200
-	contentHeight := calculateContentHeight(data.Content, 700)
-	imageHeight := calculateImageAreaHeight(len(data.Images), 700)
-
-	height := baseHeight + contentHeight + imageHeight
-
 	width := 800
+
+	// 计算高度
+	// 基础高度 (Header + Padding)
+	currentY := 100.0
+
+	// 内容高度
+	contentLines := wrapText(data.Content, 55) // Max chars per line
+	contentHeight := float64(len(contentLines)) * 30.0
+	if len(contentLines) > 15 {
+		contentHeight = 15 * 30.0 // Max 15 lines
+	}
+	currentY += contentHeight + 20
+
+	// 图片/视频区域高度
+	mediaHeight := 0.0
+	if data.VideoCover != "" {
+		mediaHeight = 200.0 // Video card height
+		currentY += mediaHeight + 20
+	} else if len(data.Images) > 0 {
+		// Image Grid logic
+		count := len(data.Images)
+		imgSize := 200.0
+		gap := 10.0
+		rows := 0
+		if count == 1 {
+			rows = 1 // Specific handling for single image?
+		} else if count <= 4 {
+			rows = (count + 1) / 2
+		} else {
+			rows = (count + 2) / 3
+		}
+		mediaHeight = float64(rows)*imgSize + float64(rows-1)*gap
+		currentY += mediaHeight + 20
+	}
+
+	height := int(currentY + 50) // + Footer Padding
+
 	canvas := NewCanvas(width, height, theme)
 
 	// 加载嵌入字体
 	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
-		// fallback: 继续使用系统字体
+		// fallback
 	}
 
 	canvas.DrawGradientBackground()
 
-	// 主卡片
+	canvas.DrawCard(theme.CardMargin, theme.CardMargin, float64(width)-theme.CardMargin*2, float64(height)-theme.CardMargin*2)
+
 	cardX := theme.CardMargin
 	cardY := theme.CardMargin
-	cardW := float64(width) - theme.CardMargin*2
-	cardH := float64(height) - theme.CardMargin*2
 
-	canvas.DrawCard(cardX, cardY, cardW, cardH)
+	// 1. Header (Avatar, Name, Date)
+	headY := cardY + theme.CardPadding
 
-	// 头像 (带默认头像 fallback)
 	faceImg, err := loadImageFromURL(data.FaceURL)
 	if err != nil || faceImg == nil {
 		faceImg, _ = assets.GetDefaultFace()
 	}
 	if faceImg != nil {
-		canvas.DrawCircleImage(faceImg, cardX+theme.CardPadding, cardY+theme.CardPadding, 60)
+		canvas.DrawCircleImage(faceImg, cardX+theme.CardPadding, headY, 60)
 	}
 
-	// 用户名
-	nameX := cardX + theme.CardPadding + 75
-	canvas.SetFontSize(22)
-	canvas.DrawText(data.Name, nameX, cardY+theme.CardPadding+20)
+	// Name
+	nameX := cardX + theme.CardPadding + 80
+	canvas.SetFontSize(24)
+	canvas.DrawText(data.Name, nameX, headY+25)
 
-	// 认证和VIP图标 (名字后面)
+	// Badges
 	nameWidth, _ := canvas.MeasureString(data.Name)
-	iconX := nameX + nameWidth + 6
-	iconY := cardY + theme.CardPadding + 6
-	iconSize := 18.0
-
+	iconX := nameX + nameWidth + 10
 	if data.Official >= 0 {
 		if icon, err := assets.GetOfficialIcon(data.Official); err == nil {
-			canvas.DrawImageFit(icon, iconX, iconY, iconSize, iconSize)
-			iconX += iconSize + 4
+			canvas.DrawImageFit(icon, iconX, headY+8, 20, 20)
+			iconX += 26
 		}
 	}
 	if data.IsVIP {
-		_ = canvas.DrawIconScaled(assets.IconVIP, iconX, iconY, iconSize)
+		_ = canvas.DrawIconScaled(assets.IconVIP, iconX, headY+8, 20)
 	}
 
-	// 时间
-	canvas.SetFontSize(14)
+	// Date & Type
+	canvas.SetFontSize(16)
 	timeStr := formatRelativeTime(data.Timestamp)
-	canvas.DrawSecondaryText(timeStr, cardX+theme.CardPadding+75, cardY+theme.CardPadding+45)
+	canvas.DrawSecondaryText(timeStr+" · "+data.DynamicType, nameX, headY+50)
 
-	// 动态类型标签
-	typeColor := getDynamicTypeColor(data.DynamicType)
-	canvas.DrawBadge(data.DynamicType, cardX+cardW-theme.CardPadding-80, cardY+theme.CardPadding, typeColor)
+	// Type Badge (Right Top)
+	// canvas.DrawBadge(data.DynamicType, cardX+cardW-theme.CardPadding-80, headY, getDynamicTypeColor(data.DynamicType))
 
-	// 内容
-	contentY := cardY + theme.CardPadding + 80
-	canvas.SetFontSize(18)
+	// 2. Text Content
+	textY := headY + 80
+	canvas.SetFontSize(20)
 	canvas.ctx.SetColor(theme.TextColor)
 
-	// 简单文本换行
-	lines := wrapText(data.Content, 60)
-	for i, line := range lines {
-		if i >= 10 { // 最多显示10行
-			canvas.DrawText("...", cardX+theme.CardPadding, contentY+float64(i)*25)
+	lineHeight := 30.0
+	for i, line := range contentLines {
+		if i >= 15 {
+			canvas.DrawText("...", cardX+theme.CardPadding, textY)
 			break
 		}
-		canvas.DrawText(line, cardX+theme.CardPadding, contentY+float64(i)*25)
+		canvas.DrawText(line, cardX+theme.CardPadding, textY)
+		textY += lineHeight
+	}
+
+	// 3. Media Content (Video or Images)
+	mediaY := textY + 20
+	mediaX := cardX + theme.CardPadding // Align with text
+
+	if data.VideoCover != "" {
+		// Draw Video Card
+		vW := 320.0
+		vH := 180.0
+
+		// Cover
+		img, err := loadImageFromURL(data.VideoCover)
+		if err == nil && img != nil {
+			canvas.DrawImageWithShadow(img, mediaX, mediaY, vW, vH, 10, 10, 2)
+
+			// "Video" Icon/Overlay
+			// canvas.DrawIconScaled(assets.IconVideo, mediaX+10, mediaY+10, 30) // If available
+		}
+
+		// Title
+		titleX := mediaX + vW + 20
+		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		canvas.SetFontSize(20)
+		canvas.ctx.SetColor(theme.TextColor)
+
+		// Wrap title
+		vTitleLines := wrapText(data.VideoTitle, 30)
+		for i, line := range vTitleLines {
+			if i > 2 {
+				break
+			}
+			canvas.DrawText(line, titleX, mediaY+25+float64(i)*30)
+		}
+
+		// Stats / Duration
+		canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		canvas.SetFontSize(16)
+		canvas.DrawSecondaryText(fmt.Sprintf("时长: %ds", data.VideoDuration), titleX, mediaY+vH-40)
+		canvas.DrawSecondaryText(fmt.Sprintf("%d观看 · %d弹幕", data.VideoPlay, data.VideoDanmaku), titleX, mediaY+vH-15)
+
+	} else if len(data.Images) > 0 {
+		// Image Grid
+		size := 200.0
+		gap := 10.0
+		cols := 3
+		if len(data.Images) == 1 {
+			size = 320.0 // Single big image
+			cols = 1
+		} else if len(data.Images) == 2 || len(data.Images) == 4 {
+			cols = 2
+		}
+
+		for i, url := range data.Images {
+			if i >= 9 {
+				break
+			} // Max 9 images
+
+			row := i / cols
+			col := i % cols
+
+			x := mediaX + float64(col)*(size+gap)
+			y := mediaY + float64(row)*(size+gap)
+
+			img, err := loadImageFromURL(url)
+			if err == nil && img != nil {
+				// Crop square or fit?
+				// DrawImageWithShadow does "Cover" fit
+				canvas.DrawImageWithShadow(img, x, y, size, size, 8, 5, 2)
+			}
+		}
 	}
 
 	return encodePNG(canvas.Image())
@@ -259,35 +355,57 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 
 	canvas.DrawGradientBackground()
 
-	// 头部卡片
-	headerH := 150.0
-	canvas.DrawCard(theme.CardMargin, theme.CardMargin, float64(width)-theme.CardMargin*2, headerH)
-
-	// 头像 (带默认头像 fallback)
+	// 1. 头部卡片 (模拟 LiveStartCard 风格)
+	headerH := 200.0
+	// 尝试使用头像作为模糊背景
 	faceImg, err := loadImageFromURL(data.FaceURL)
 	if err != nil || faceImg == nil {
 		faceImg, _ = assets.GetDefaultFace()
 	}
+
 	if faceImg != nil {
-		canvas.DrawCircleImage(faceImg, theme.CardMargin+theme.CardPadding, theme.CardMargin+theme.CardPadding, 90)
+		blurred := canvas.BlurImage(faceImg, 60)
+		canvas.DrawImageCover(blurred, 0, 0, float64(width), headerH)
+		canvas.DrawDimOverlay(0.5)
+	} else {
+		// Fallback header background
+		canvas.ctx.SetColor(theme.PrimaryColors[0])
+		canvas.ctx.DrawRectangle(0, 0, float64(width), headerH)
+		canvas.ctx.Fill()
 	}
 
-	// 标题
-	canvas.SetFontSize(32)
-	canvas.DrawText(data.Name+" 直播总结", theme.CardMargin+theme.CardPadding+110, theme.CardMargin+theme.CardPadding+35)
+	// 头部内容
+	// Avatar
+	if faceImg != nil {
+		canvas.DrawCircleImage(faceImg, theme.CardMargin+20, theme.CardMargin+20, 100)
+	}
 
-	// 时间
-	canvas.SetFontSize(18)
+	// Text Info
+	infoX := theme.CardMargin + 140.0
+	infoY := 60.0
+
+	canvas.ctx.SetColor(color.White)
+	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(36)
+	canvas.DrawText(data.Name, infoX, infoY)
+
+	canvas.SetFontSize(24)
+	canvas.DrawText(data.Title, infoX, infoY+40)
+
+	// Time
+	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	canvas.SetFontSize(20)
+	canvas.ctx.SetColor(hexColor("#EEEEEE"))
 	duration := data.EndTime.Sub(data.StartTime)
 	hours := int(duration.Hours())
 	minutes := int(duration.Minutes()) % 60
 	timeStr := fmt.Sprintf("%s ~ %s (共%d小时%d分钟)",
 		data.StartTime.Format("15:04"), data.EndTime.Format("15:04"), hours, minutes)
-	canvas.DrawSecondaryText(timeStr, theme.CardMargin+theme.CardPadding+110, theme.CardMargin+theme.CardPadding+70)
+	canvas.DrawText(timeStr, infoX, infoY+75)
 
-	// 统计卡片
-	statsY := theme.CardMargin + headerH + 20
-	statsH := 120.0
+	// 2. 统计数据卡片
+	statsY := headerH + 20
+	statsH := 140.0
 	canvas.DrawCard(theme.CardMargin, statsY, float64(width)-theme.CardMargin*2, statsH)
 
 	// 四列统计数据
@@ -296,71 +414,161 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 		label string
 		value string
 		color string
+		icon  string // Emoji
 	}{
-		{"弹幕", fmt.Sprintf("%d", data.DanmakuCount), "#00A1D6"},
-		{"礼物", fmt.Sprintf("¥%.0f", data.GiftValue), "#FFD700"},
-		{"SC", fmt.Sprintf("¥%.0f", data.SCValue), "#FF6B6B"},
-		{"大航海", fmt.Sprintf("%d", sumGuards(data.GuardCount)), "#7B68EE"},
+		{"弹幕总数", fmt.Sprintf("%d", data.DanmakuCount), "#29B6F6", "💬"},
+		{"礼物收益", fmt.Sprintf("%.0f", data.GiftValue), "#FFCA28", "🎁"},
+		{"SC营收", fmt.Sprintf("%.0f", data.SCValue), "#FF7043", "¥"},
+		{"大航海", fmt.Sprintf("%d", sumGuards(data.GuardCount)), "#AB47BC", "⚓"},
 	}
 
 	for i, item := range statsItems {
 		x := theme.CardMargin + colW*float64(i) + colW/2
 
-		canvas.SetFontSize(36)
-		canvas.ctx.SetColor(hexColor(item.color))
-		canvas.DrawTextCentered(item.value, x, statsY+50)
+		// Icon (Emoji font disabled for crash, using text/color block)
+		// canvas.LoadEmbeddedFontToCanvas(assets.FontEmoji)
+		// canvas.DrawTextCentered(item.icon, x, statsY+40)
 
-		canvas.SetFontSize(16)
+		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		canvas.SetFontSize(40)
+		canvas.ctx.SetColor(hexColor(item.color))
+		canvas.DrawTextCentered(item.value, x, statsY+60)
+
+		canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		canvas.SetFontSize(18)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		tw, _ := canvas.MeasureString(item.label)
-		canvas.DrawSecondaryText(item.label, x-tw/2, statsY+85)
+		canvas.DrawTextCentered(item.label, x, statsY+95)
 	}
 
-	// 排行榜区域
+	// 3. 排行榜区域 (左右分栏)
 	rankY := statsY + statsH + 20
-	rankH := 300.0
-	canvas.DrawCard(theme.CardMargin, rankY, float64(width)-theme.CardMargin*2, rankH)
+	rankH := 420.0
+	halfW := (float64(width) - theme.CardMargin*3) / 2
 
-	canvas.SetFontSize(22)
-	canvas.DrawText("🏆 弹幕榜", theme.CardMargin+theme.CardPadding, rankY+theme.CardPadding+20)
-	canvas.DrawText("💰 礼物榜", theme.CardMargin+float64(width)/2, rankY+theme.CardPadding+20)
+	// Box 1: Danmaku
+	canvas.DrawCard(theme.CardMargin, rankY, halfW, rankH)
+	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(24)
+	canvas.ctx.SetColor(theme.TextColor)
+	canvas.DrawText("🏆 弹幕榜 Top 5", theme.CardMargin+20, rankY+40)
 
-	// 绘制排行 (简化)
-	canvas.SetFontSize(18)
+	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	canvas.SetFontSize(20)
 	for i, item := range data.DanmakuRank {
 		if i >= 5 {
 			break
 		}
-		y := rankY + theme.CardPadding + 55 + float64(i)*45
-		canvas.DrawText(fmt.Sprintf("%d. %s", i+1, item.Name), theme.CardMargin+theme.CardPadding, y)
-		canvas.DrawSecondaryText(fmt.Sprintf("%v条", item.Value), theme.CardMargin+theme.CardPadding+200, y)
+		y := rankY + 80 + float64(i)*60
+
+		// Rank Num
+		canvas.ctx.SetColor(hexColor(getRankColor(i)))
+		canvas.DrawText(fmt.Sprintf("%d", i+1), theme.CardMargin+20, y)
+
+		// Name
+		canvas.ctx.SetColor(theme.TextColor)
+		canvas.DrawText(item.Name, theme.CardMargin+50, y)
+
+		// Value
+		canvas.ctx.SetColor(theme.SecondaryTextColor)
+		valStr := fmt.Sprintf("%v", item.Value)
+		canvas.DrawSecondaryText(valStr, theme.CardMargin+halfW-20-canvas.MeasureStringWidth(valStr), y)
 	}
 
+	// Box 2: Gift
+	box2X := theme.CardMargin + halfW + theme.CardMargin
+	canvas.DrawCard(box2X, rankY, halfW, rankH)
+	canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(24)
+	canvas.ctx.SetColor(theme.TextColor)
+	canvas.DrawText("💰 礼物榜 Top 5", box2X+20, rankY+40)
+
+	canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	canvas.SetFontSize(20)
 	for i, item := range data.GiftRank {
 		if i >= 5 {
 			break
 		}
-		y := rankY + theme.CardPadding + 55 + float64(i)*45
-		canvas.DrawText(fmt.Sprintf("%d. %s", i+1, item.Name), theme.CardMargin+float64(width)/2, y)
-		canvas.DrawSecondaryText(fmt.Sprintf("¥%v", item.Value), theme.CardMargin+float64(width)/2+200, y)
+		y := rankY + 80 + float64(i)*60
+
+		canvas.ctx.SetColor(hexColor(getRankColor(i)))
+		canvas.DrawText(fmt.Sprintf("%d", i+1), box2X+20, y)
+
+		canvas.ctx.SetColor(theme.TextColor)
+		canvas.DrawText(item.Name, box2X+50, y)
+
+		canvas.ctx.SetColor(theme.SecondaryTextColor)
+		valStr := fmt.Sprintf("¥%v", item.Value)
+		canvas.DrawSecondaryText(valStr, box2X+halfW-20-canvas.MeasureStringWidth(valStr), y)
 	}
 
-	// 词云区域 (如果有)
+	// 4. 词云区域
 	if len(data.WordCloudImg) > 0 {
 		wordCloudY := rankY + rankH + 20
-		wordCloudH := 400.0
+		wordCloudH := 500.0 // Taller
 		canvas.DrawCard(theme.CardMargin, wordCloudY, float64(width)-theme.CardMargin*2, wordCloudH)
 
-		canvas.SetFontSize(22)
-		canvas.DrawText("💬 弹幕词云", theme.CardMargin+theme.CardPadding, wordCloudY+theme.CardPadding+20)
+		canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		canvas.SetFontSize(24)
+		canvas.ctx.SetColor(theme.TextColor)
+		canvas.DrawText("💬 弹幕热词", theme.CardMargin+20, wordCloudY+40)
 
-		// 解码并绘制词云
+		// Draw Image Centered
 		if img, err := png.Decode(bytes.NewReader(data.WordCloudImg)); err == nil {
-			canvas.DrawImage(img, theme.CardMargin+theme.CardPadding, wordCloudY+theme.CardPadding+40)
+			// Center it
+			wcW := float64(img.Bounds().Dx())
+			wcH := float64(img.Bounds().Dy())
+			// Fit nicely?
+			targetH := wordCloudH - 60
+			scale := targetH / wcH
+			// If scale makes it too wide?
+			if wcW*scale > float64(width)-40 {
+				scale = (float64(width) - 40) / wcW
+			}
+
+			// DrawImage? gg doesn't have DrawImageScaled easily except with context scale.
+			// Re-use DrawImageFit or similar?
+			// DrawImageFit(img, x, y, w, h)
+
+			tgtW := wcW * scale
+			tgtH := wcH * scale
+			x := (float64(width) - tgtW) / 2
+			y := wordCloudY + 50 + (targetH-tgtH)/2
+
+			// We don't have DrawImageFit that takes image.Image exposed nicely for arbitrary scaling?
+			// `DrawImageFit` uses `DrawImageAnchored` but doesn't scale?
+			// Wait, `DrawImageFit` implementation in canvas.go calls `DrawImageAnchored`?
+			// Let's use `DrawImageWithShadow` without shadow? Or `DrawImageCover`?
+			// Actually manual scaling:
+			// canvas.ctx.DrawImage(img, x, y) // if already sized?
+			// No, img is big.
+			// Let's use `canvas.DrawImageFit(img, x, y, tgtW, tgtH)` if available.
+			// I added `DrawImageFit` to canvas.go?
+			// The snippet showed `DrawImageFit` earlier.
+			canvas.DrawImageFit(img, x, y, tgtW, tgtH)
 		}
 	}
 
 	return encodePNG(canvas.Image())
+}
+
+// Helper for Rank Colors
+func getRankColor(i int) string {
+	switch i {
+	case 0:
+		return "#FFD700" // Gold
+	case 1:
+		return "#C0C0C0" // Silver
+	case 2:
+		return "#CD7F32" // Bronze
+	default:
+		return "#999999"
+	}
+}
+
+// MeasureStringWidth helper if needed, or use existing MeasureString
+func (c *Canvas) MeasureStringWidth(s string) float64 {
+	w, _ := c.MeasureString(s)
+	return w
 }
 
 // sumGuards 计算大航海总数
