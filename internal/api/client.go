@@ -39,6 +39,7 @@ type Client struct {
 	sessdata    string
 	biliJct     string
 	buvid3      string
+	buvid4      string
 	wbiKey      string
 	wbiKeyExp   time.Time
 	wbiKeyMutex sync.Mutex
@@ -53,11 +54,12 @@ type Response struct {
 }
 
 // NewClient 创建新的 API 客户端
-func NewClient(sessdata, biliJct, buvid3 string) *Client {
+func NewClient(sessdata, biliJct, buvid3, buvid4 string) *Client {
 	client := resty.New()
 	client.SetTimeout(10 * time.Second)
 	client.SetHeader("User-Agent", UserAgent)
-	client.SetHeader("Referer", "https://www.bilibili.com")
+	client.SetHeader("Referer", "https://space.bilibili.com")
+	client.SetHeader("Origin", "https://space.bilibili.com")
 
 	// 设置 Cookie
 	if sessdata != "" {
@@ -69,12 +71,16 @@ func NewClient(sessdata, biliJct, buvid3 string) *Client {
 	if buvid3 != "" {
 		client.SetCookie(&http.Cookie{Name: "buvid3", Value: buvid3, Domain: ".bilibili.com"})
 	}
+	if buvid4 != "" {
+		client.SetCookie(&http.Cookie{Name: "buvid4", Value: buvid4, Domain: ".bilibili.com"})
+	}
 
 	return &Client{
 		http:     client,
 		sessdata: sessdata,
 		biliJct:  biliJct,
 		buvid3:   buvid3,
+		buvid4:   buvid4,
 	}
 }
 

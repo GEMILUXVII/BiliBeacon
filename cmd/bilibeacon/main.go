@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"log"
 	"os"
 	"os/signal"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/GEMILUXVII/BiliBeacon/internal/api"
+	"github.com/GEMILUXVII/BiliBeacon/internal/auth"
 	"github.com/GEMILUXVII/BiliBeacon/internal/config"
 	"github.com/GEMILUXVII/BiliBeacon/internal/monitor"
 	"github.com/GEMILUXVII/BiliBeacon/internal/pusher"
@@ -17,11 +19,36 @@ import (
 
 var startTime = time.Now()
 
+const configPath = "configs/config.yaml"
+
 func main() {
-	// 加载配置
-	cfg, err := config.Load("configs/config.yaml")
+	// 命令行参数
+	loginMode := flag.Bool("login", false, "进入扫码登录模式")
+	flag.Parse()
+
+	// 加载配置（登录模式下允许配置文件不完整）
+	cfg, err := config.LoadWithoutValidation(configPath)
 	if err != nil {
 		log.Fatalf("加载配置失败: %v", err)
+	}
+
+	// 登录模式
+	if *loginMode {
+		loginResult, err := auth.RunLogin()
+		if err != nil {
+			log.Fatalf("登录失败: %v", err)
+		}
+
+		// 使用登录获得的凭据
+		cfg.Account.SESSDATA = loginResult.SESSDATA
+		cfg.Account.BiliJct = loginResult.BiliJct
+
+		log.Println("正在启动服务...")
+	}
+
+	// 校验配置
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("配置校验失败: %v", err)
 	}
 
 	// 初始化存储 (SQLite 必选，Valkey 可选)
@@ -38,7 +65,7 @@ func main() {
 	defer store.Close()
 
 	// 创建 API 客户端
-	apiClient := api.NewClient(cfg.Account.SESSDATA, cfg.Account.BiliJct, cfg.Account.Buvid3)
+	apiClient := api.NewClient(cfg.Account.SESSDATA, cfg.Account.BiliJct, cfg.Account.Buvid3, cfg.Account.Buvid4)
 
 	// 创建推送器
 	var p pusher.Pusher

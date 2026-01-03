@@ -134,11 +134,35 @@ func (i *FlexibleInt) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// GetUserDynamics 获取用户动态列表
+// GetUserDynamics 获取用户动态列表 (使用 /feed/space，但可能触发风控)
 func (c *Client) GetUserDynamics(uid int64, offset string) (*DynamicListResponse, error) {
 	url := APIBaseURL + "/x/polymer/web-dynamic/v1/feed/space"
 	params := map[string]string{
 		"host_mid": strconv.FormatInt(uid, 10),
+	}
+	if offset != "" {
+		params["offset"] = offset
+	}
+
+	resp, err := c.GetSigned(url, params)
+	if err != nil {
+		return nil, err
+	}
+
+	var result DynamicListResponse
+	if err := json.Unmarshal(resp.Data, &result); err != nil {
+		return nil, fmt.Errorf("解析动态列表失败: %w", err)
+	}
+
+	return &result, nil
+}
+
+// GetAllFollowedDynamics 获取关注用户的所有动态 (使用 /feed/all，风控更宽松)
+// 返回的动态列表包含所有关注用户的最新动态，调用方需按 UID 筛选
+func (c *Client) GetAllFollowedDynamics(offset string) (*DynamicListResponse, error) {
+	url := APIBaseURL + "/x/polymer/web-dynamic/v1/feed/all"
+	params := map[string]string{
+		"type": "all", // 获取所有类型的动态
 	}
 	if offset != "" {
 		params["offset"] = offset

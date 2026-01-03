@@ -42,6 +42,7 @@ type AccountConfig struct {
 	SESSDATA   string `yaml:"sessdata"`
 	BiliJct    string `yaml:"bili_jct"`
 	Buvid3     string `yaml:"buvid3"`
+	Buvid4     string `yaml:"buvid4"`
 	CookieFile string `yaml:"cookie_file"`
 }
 
@@ -176,12 +177,47 @@ func Load(path string) (*Config, error) {
 	return cfg, nil
 }
 
+// LoadWithoutValidation 加载配置文件但不校验（用于登录模式）
+func LoadWithoutValidation(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg := &Config{}
+	if err := yaml.Unmarshal(data, cfg); err != nil {
+		return nil, err
+	}
+
+	// 设置默认值
+	setDefaults(cfg)
+
+	// 从 Netscape Cookie 文件填充账号信息（如果提供，但跳过错误）
+	_ = loadAccountCookies(&cfg.Account)
+
+	return cfg, nil
+}
+
+// Save 保存配置到文件
+func Save(cfg *Config, path string) error {
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return fmt.Errorf("序列化配置失败: %w", err)
+	}
+
+	if err := os.WriteFile(path, data, 0644); err != nil {
+		return fmt.Errorf("写入配置文件失败: %w", err)
+	}
+
+	return nil
+}
+
 // Validate 校验配置必填项
 func (c *Config) Validate() error {
 	var errs []string
 
-	if c.Account.SESSDATA == "" || c.Account.BiliJct == "" || c.Account.Buvid3 == "" {
-		errs = append(errs, "account.sessdata/bili_jct/buvid3 不能为空")
+	if c.Account.SESSDATA == "" || c.Account.BiliJct == "" || c.Account.Buvid3 == "" || c.Account.Buvid4 == "" {
+		errs = append(errs, "account.sessdata/bili_jct/buvid3/buvid4 不能为空")
 	}
 
 	switch c.Push.Type {
@@ -245,6 +281,14 @@ func loadAccountCookies(acc *AccountConfig) error {
 			acc.Buvid3 = v
 		} else {
 			missing = append(missing, "buvid3")
+		}
+	}
+
+	if acc.Buvid4 == "" {
+		if v, ok := cookies["buvid4"]; ok && v != "" {
+			acc.Buvid4 = v
+		} else {
+			missing = append(missing, "buvid4")
 		}
 	}
 

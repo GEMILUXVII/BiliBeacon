@@ -741,6 +741,9 @@ func buildCookieHeader(acc config.AccountConfig) string {
 	if acc.Buvid3 != "" {
 		parts = append(parts, "buvid3="+acc.Buvid3)
 	}
+	if acc.Buvid4 != "" {
+		parts = append(parts, "buvid4="+acc.Buvid4)
+	}
 	if len(parts) == 0 {
 		return ""
 	}
