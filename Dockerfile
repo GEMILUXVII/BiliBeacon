@@ -14,7 +14,7 @@ RUN go mod download
 COPY . .
 
 # 构建二进制
-RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o bilibeacon ./cmd/bililive
+RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-s -w" -o bilibeacon ./cmd/bilibeacon
 
 # ===== 运行阶段 =====
 FROM alpine:latest

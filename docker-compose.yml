@@ -12,6 +12,11 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - VALKEY_ADDR=valkey:6379
+      # NapCat HTTP API（通过 bot-net 网络访问）
+      - NAPCAT_HTTP_URL=http://napcat:3000
+    networks:
+      - bot-net
+      - default
     depends_on:
       - valkey
     restart: unless-stopped
@@ -24,6 +29,11 @@ services:
       - valkey_data:/data
     command: valkey-server --appendonly yes
     restart: unless-stopped
+
+networks:
+  # 加入已存在的 NapCat 网络
+  bot-net:
+    external: true
 
 volumes:
   valkey_data:
