@@ -130,6 +130,17 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 		WordCloudImg: wordCloudImg,
 	}
 
+	// 添加互动曲线图数据
+	if len(stats.DanmakuTimes) > 0 {
+		reportData.DanmakuDiagram = convertToTimeSeriesData(stats.DanmakuTimes, stats.StartTime, stats.EndTime)
+	}
+	if len(stats.GiftTimes) > 0 {
+		reportData.GiftDiagram = convertToTimeSeriesData(stats.GiftTimes, stats.StartTime, stats.EndTime)
+	}
+	if len(stats.SCTimes) > 0 {
+		reportData.SCDiagram = convertToTimeSeriesData(stats.SCTimes, stats.StartTime, stats.EndTime)
+	}
+
 	imgBytes, err := draw.DrawLiveReport(reportData, nil)
 	if err != nil {
 		log.Printf("绘制直播报告失败: %v, 使用文本回退", err)
@@ -163,5 +174,26 @@ func (m *Manager) sendLiveReportText(monitor *RoomMonitor, stats *LiveStats, hou
 		if err := m.pusher.SendText(t, text); err != nil {
 			log.Printf("发送直播报告文本失败: %v", err)
 		}
+	}
+}
+
+// convertToTimeSeriesData 将 monitor.TimePoint 切片转换为 draw.TimeSeriesData
+func convertToTimeSeriesData(points []TimePoint, startTime, endTime int64) *draw.TimeSeriesData {
+	if len(points) == 0 {
+		return nil
+	}
+
+	drawPoints := make([]draw.TimePoint, len(points))
+	for i, pt := range points {
+		drawPoints[i] = draw.TimePoint{
+			Timestamp: pt.Timestamp,
+			Weight:    pt.Weight,
+		}
+	}
+
+	return &draw.TimeSeriesData{
+		Points:    drawPoints,
+		StartTime: startTime,
+		EndTime:   endTime,
 	}
 }

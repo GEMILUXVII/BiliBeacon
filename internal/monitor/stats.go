@@ -7,6 +7,9 @@ func newLiveStats() *LiveStats {
 		DanmakuTexts: make([]string, 0),
 		GiftUsers:    make(map[int64]float64),
 		GuardCount:   make(map[int]int),
+		DanmakuTimes: make([]TimePoint, 0),
+		GiftTimes:    make([]TimePoint, 0),
+		SCTimes:      make([]TimePoint, 0),
 	}
 }
 
@@ -22,6 +25,9 @@ func (s *LiveStats) Reset() {
 	s.SCCount = 0
 	s.SCValue = 0
 	s.GuardCount = make(map[int]int)
+	s.DanmakuTimes = make([]TimePoint, 0)
+	s.GiftTimes = make([]TimePoint, 0)
+	s.SCTimes = make([]TimePoint, 0)
 }
 
 // copyLiveStats 深拷贝统计数据，避免并发修改导致的脏读
@@ -66,6 +72,25 @@ func copyLiveStats(src *LiveStats) LiveStats {
 		}
 	} else {
 		out.GuardCount = make(map[int]int)
+	}
+
+	// 复制时间序列数据（用于互动曲线图）
+	if len(src.DanmakuTimes) > 0 {
+		out.DanmakuTimes = append([]TimePoint(nil), src.DanmakuTimes...)
+	} else {
+		out.DanmakuTimes = make([]TimePoint, 0)
+	}
+
+	if len(src.GiftTimes) > 0 {
+		out.GiftTimes = append([]TimePoint(nil), src.GiftTimes...)
+	} else {
+		out.GiftTimes = make([]TimePoint, 0)
+	}
+
+	if len(src.SCTimes) > 0 {
+		out.SCTimes = append([]TimePoint(nil), src.SCTimes...)
+	} else {
+		out.SCTimes = make([]TimePoint, 0)
 	}
 
 	return out

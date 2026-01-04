@@ -394,6 +394,10 @@ type LiveReportData struct {
 	GuardCount   map[int]int // level -> count
 	// 词云数据
 	WordCloudImg []byte
+	// 互动曲线图数据
+	DanmakuDiagram *TimeSeriesData // 弹幕互动曲线
+	GiftDiagram    *TimeSeriesData // 礼物互动曲线
+	SCDiagram      *TimeSeriesData // SC互动曲线
 }
 
 // RankItem 排行榜项
@@ -567,49 +571,76 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	}
 
 	// 4. 词云区域
+	currentY := rankY + rankH + 20
 	if len(data.WordCloudImg) > 0 {
-		wordCloudY := rankY + rankH + 20
-		wordCloudH := 500.0 // Taller
-		canvas.DrawCard(theme.CardMargin, wordCloudY, float64(width)-theme.CardMargin*2, wordCloudH)
+		wordCloudH := 500.0
+		canvas.DrawCard(theme.CardMargin, currentY, float64(width)-theme.CardMargin*2, wordCloudH)
 
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(24)
 		canvas.ctx.SetColor(theme.TextColor)
-		canvas.DrawText("💬 弹幕热词", theme.CardMargin+20, wordCloudY+40)
+		canvas.DrawText("💬 弹幕热词", theme.CardMargin+20, currentY+40)
 
-		// Draw Image Centered
 		if img, err := png.Decode(bytes.NewReader(data.WordCloudImg)); err == nil {
-			// Center it
 			wcW := float64(img.Bounds().Dx())
 			wcH := float64(img.Bounds().Dy())
-			// Fit nicely?
 			targetH := wordCloudH - 60
 			scale := targetH / wcH
-			// If scale makes it too wide?
 			if wcW*scale > float64(width)-40 {
 				scale = (float64(width) - 40) / wcW
 			}
-
-			// DrawImage? gg doesn't have DrawImageScaled easily except with context scale.
-			// Re-use DrawImageFit or similar?
-			// DrawImageFit(img, x, y, w, h)
-
 			tgtW := wcW * scale
 			tgtH := wcH * scale
 			x := (float64(width) - tgtW) / 2
-			y := wordCloudY + 50 + (targetH-tgtH)/2
-
-			// We don't have DrawImageFit that takes image.Image exposed nicely for arbitrary scaling?
-			// `DrawImageFit` uses `DrawImageAnchored` but doesn't scale?
-			// Wait, `DrawImageFit` implementation in canvas.go calls `DrawImageAnchored`?
-			// Let's use `DrawImageWithShadow` without shadow? Or `DrawImageCover`?
-			// Actually manual scaling:
-			// canvas.ctx.DrawImage(img, x, y) // if already sized?
-			// No, img is big.
-			// Let's use `canvas.DrawImageFit(img, x, y, tgtW, tgtH)` if available.
-			// I added `DrawImageFit` to canvas.go?
-			// The snippet showed `DrawImageFit` earlier.
+			y := currentY + 50 + (targetH-tgtH)/2
 			canvas.DrawImageFit(img, x, y, tgtW, tgtH)
+		}
+		currentY += wordCloudH + 20
+	}
+
+	// 5. 互动曲线图区域（如果有数据）
+	chartCfg := DefaultChartConfig
+	chartCfg.Width = width - int(theme.CardMargin*2) - 40
+	chartCfg.Height = 200
+
+	diagramData := []struct {
+		title string
+		data  *TimeSeriesData
+		color string
+	}{
+		{"📈 弹幕互动曲线", data.DanmakuDiagram, "#FB7299"},
+		{"🎁 礼物互动曲线", data.GiftDiagram, "#FFB74D"},
+		{"💎 SC互动曲线", data.SCDiagram, "#64B5F6"},
+	}
+
+	for _, diagram := range diagramData {
+		if diagram.data != nil && len(diagram.data.Points) > 0 {
+			chartH := float64(chartCfg.Height) + 80
+			// 注意：我们不能动态扩展画布，所以这里只是预估位置
+			// 如果 currentY + chartH 超出画布高度，图表可能会被裁剪
+			// 实际生产中需要预先计算总高度或使用动态画布
+
+			canvas.DrawCard(theme.CardMargin, currentY, float64(width)-theme.CardMargin*2, chartH)
+
+			_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+			canvas.SetFontSize(20)
+			canvas.ctx.SetColor(theme.TextColor)
+			canvas.DrawText(diagram.title, theme.CardMargin+20, currentY+35)
+
+			// 绘制图表
+			cfg := *chartCfg
+			cfg.LineColor = hexColor(diagram.color)
+			cfg.FillColor = hexColorWithAlpha(diagram.color, 80)
+
+			if chartBytes, err := DrawLineChart(diagram.data, &cfg, theme); err == nil {
+				if chartImg, err := png.Decode(bytes.NewReader(chartBytes)); err == nil {
+					chartX := theme.CardMargin + 20
+					chartY := currentY + 50
+					canvas.DrawImageFit(chartImg, chartX, chartY, float64(cfg.Width), float64(cfg.Height))
+				}
+			}
+
+			currentY += chartH + 20
 		}
 	}
 

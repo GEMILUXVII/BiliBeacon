@@ -15,6 +15,12 @@ func (m *Manager) handleDanmaku(monitor *RoomMonitor, event *danmaku.DanmakuEven
 	monitor.stats.DanmakuCount++
 	monitor.stats.DanmakuUsers[event.UID]++
 
+	// 记录时间点（用于互动曲线图）
+	monitor.stats.DanmakuTimes = append(monitor.stats.DanmakuTimes, TimePoint{
+		Timestamp: time.Now().Unix(),
+		Weight:    1,
+	})
+
 	// 限制弹幕文本数量，防止内存泄漏
 	const maxDanmakuTexts = 10000
 	if len(monitor.stats.DanmakuTexts) >= maxDanmakuTexts {
@@ -35,6 +41,12 @@ func (m *Manager) handleGift(monitor *RoomMonitor, event *danmaku.GiftEvent) {
 	value := event.Price * float64(event.GiftNum)
 	monitor.stats.GiftValue += value
 	monitor.stats.GiftUsers[event.UID] += value
+
+	// 记录时间点（用于互动曲线图，权重=价值）
+	monitor.stats.GiftTimes = append(monitor.stats.GiftTimes, TimePoint{
+		Timestamp: time.Now().Unix(),
+		Weight:    value,
+	})
 }
 
 // handleSuperChat 处理醒目留言事件
@@ -44,6 +56,12 @@ func (m *Manager) handleSuperChat(monitor *RoomMonitor, event *danmaku.SuperChat
 
 	monitor.stats.SCCount++
 	monitor.stats.SCValue += event.Price
+
+	// 记录时间点（用于互动曲线图，权重=价值）
+	monitor.stats.SCTimes = append(monitor.stats.SCTimes, TimePoint{
+		Timestamp: time.Now().Unix(),
+		Weight:    event.Price,
+	})
 }
 
 // handleGuard 处理大航海事件

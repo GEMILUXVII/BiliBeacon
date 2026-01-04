@@ -43,3 +43,13 @@ func hexColor(hex string) color.Color {
 
 	return color.RGBA{r, g, b, 255}
 }
+
+// hexColorWithAlpha 解析 HEX 颜色并设置透明度
+func hexColorWithAlpha(hex string, alpha uint8) color.Color {
+	c := hexColor(hex)
+	if rgba, ok := c.(color.RGBA); ok {
+		rgba.A = alpha
+		return rgba
+	}
+	return c
+}

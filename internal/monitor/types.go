@@ -31,6 +31,12 @@ type RoomStatus struct {
 	Connected bool
 }
 
+// TimePoint 时间点数据（用于互动曲线图）
+type TimePoint struct {
+	Timestamp int64   // Unix 时间戳
+	Weight    float64 // 权重 (弹幕=1, 礼物=价值, SC=价值)
+}
+
 // LiveStats 直播统计数据
 type LiveStats struct {
 	StartTime    int64
@@ -43,4 +49,9 @@ type LiveStats struct {
 	SCCount      int
 	SCValue      float64
 	GuardCount   map[int]int
+
+	// 时间序列数据（用于互动曲线图）
+	DanmakuTimes []TimePoint // 弹幕时间点
+	GiftTimes    []TimePoint // 礼物时间点（权重=价值）
+	SCTimes      []TimePoint // SC时间点（权重=价值）
 }
