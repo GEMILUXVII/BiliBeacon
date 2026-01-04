@@ -12,14 +12,21 @@ import (
 type DynamicType string
 
 const (
-	DynamicTypeForward  DynamicType = "DYNAMIC_TYPE_FORWARD"   // 转发
-	DynamicTypeWord     DynamicType = "DYNAMIC_TYPE_WORD"      // 文字
-	DynamicTypeDraw     DynamicType = "DYNAMIC_TYPE_DRAW"      // 图文
-	DynamicTypeVideo    DynamicType = "DYNAMIC_TYPE_AV"        // 视频
-	DynamicTypeArticle  DynamicType = "DYNAMIC_TYPE_ARTICLE"   // 专栏
-	DynamicTypeMusic    DynamicType = "DYNAMIC_TYPE_MUSIC"     // 音乐
-	DynamicTypeLive     DynamicType = "DYNAMIC_TYPE_LIVE_RCMD" // 直播推荐
-	DynamicTypeLiveRoom DynamicType = "DYNAMIC_TYPE_LIVE"      // 直播
+	DynamicTypeForward   DynamicType = "DYNAMIC_TYPE_FORWARD"       // 转发
+	DynamicTypeWord      DynamicType = "DYNAMIC_TYPE_WORD"          // 文字
+	DynamicTypeDraw      DynamicType = "DYNAMIC_TYPE_DRAW"          // 图文
+	DynamicTypeVideo     DynamicType = "DYNAMIC_TYPE_AV"            // 视频
+	DynamicTypeArticle   DynamicType = "DYNAMIC_TYPE_ARTICLE"       // 专栏
+	DynamicTypeMusic     DynamicType = "DYNAMIC_TYPE_MUSIC"         // 音乐
+	DynamicTypeLive      DynamicType = "DYNAMIC_TYPE_LIVE_RCMD"     // 直播推荐
+	DynamicTypeLiveRoom  DynamicType = "DYNAMIC_TYPE_LIVE"          // 直播
+	DynamicTypePGC       DynamicType = "DYNAMIC_TYPE_PGC"           // 番剧/电影/纪录片
+	DynamicTypePGCUnion  DynamicType = "DYNAMIC_TYPE_PGC_UNION"     // 番剧合集
+	DynamicTypeUGCSeason DynamicType = "DYNAMIC_TYPE_UGC_SEASON"    // UP主合集
+	DynamicTypeCourse    DynamicType = "DYNAMIC_TYPE_COURSES"       // 课程
+	DynamicTypeCommon    DynamicType = "DYNAMIC_TYPE_COMMON_SQUARE" // 通用卡片
+	DynamicTypeMediaList DynamicType = "DYNAMIC_TYPE_MEDIALIST"     // 收藏夹
+	DynamicTypeNone      DynamicType = "DYNAMIC_TYPE_NONE"          // 无效/已删除
 )
 
 // DynamicItem 动态项
@@ -232,6 +239,18 @@ func ParseDynamicType(t DynamicType) string {
 		return "音乐"
 	case DynamicTypeLive, DynamicTypeLiveRoom:
 		return "直播"
+	case DynamicTypePGC, DynamicTypePGCUnion:
+		return "番剧"
+	case DynamicTypeUGCSeason:
+		return "合集"
+	case DynamicTypeCourse:
+		return "课程"
+	case DynamicTypeMediaList:
+		return "收藏夹"
+	case DynamicTypeCommon:
+		return "活动"
+	case DynamicTypeNone:
+		return "已删除"
 	default:
 		return "动态"
 	}

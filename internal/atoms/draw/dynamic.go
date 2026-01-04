@@ -11,6 +11,40 @@ import (
 	"github.com/GEMILUXVII/BiliBeacon/assets"
 )
 
+// getDynamicTypeBadgeColors 根据动态类型返回徽章背景色和文字颜色
+func getDynamicTypeBadgeColors(dynamicType string) (badgeColor, textColor string) {
+	switch dynamicType {
+	case "视频":
+		return "#BBDEFB", "#1976D2" // 蓝色
+	case "转发":
+		return "#C8E6C9", "#388E3C" // 绿色
+	case "图文":
+		return "#F8BBD9", "#C2185B" // 粉色
+	case "文字":
+		return "#E1BEE7", "#7B1FA2" // 紫色
+	case "专栏":
+		return "#FFE0B2", "#E65100" // 橙色
+	case "音乐":
+		return "#B2DFDB", "#00796B" // 青色
+	case "直播":
+		return "#FFCDD2", "#D32F2F" // 红色
+	case "番剧":
+		return "#D1C4E9", "#512DA8" // 深紫
+	case "合集":
+		return "#B3E5FC", "#0288D1" // 浅蓝
+	case "课程":
+		return "#DCEDC8", "#689F38" // 浅绿
+	case "收藏夹":
+		return "#CFD8DC", "#455A64" // 灰色
+	case "活动":
+		return "#FFECB3", "#FF8F00" // 金色
+	case "已删除":
+		return "#E0E0E0", "#757575" // 灰色
+	default:
+		return "#F8BBD9", "#C2185B" // 默认粉色
+	}
+}
+
 // DynamicCardData 动态卡片数据
 type DynamicCardData struct {
 	// 用户信息
@@ -125,16 +159,8 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	leftBadgeX := cardX
 	leftBadgeY := cardY - badgeHeight
 
-	// 粉色徽章背景 (动态使用粉色)
-	badgeColor := "#F8BBD9" // 粉色
-	textColor := "#C2185B"
-	if data.DynamicType == "视频" {
-		badgeColor = "#BBDEFB" // 蓝色 for 视频
-		textColor = "#1976D2"
-	} else if data.DynamicType == "转发" {
-		badgeColor = "#C8E6C9" // 绿色 for 转发
-		textColor = "#388E3C"
-	}
+	// 粉色徽章背景 (根据动态类型选择颜色)
+	badgeColor, textColor := getDynamicTypeBadgeColors(data.DynamicType)
 
 	canvas.ctx.SetColor(hexColor(badgeColor))
 	canvas.ctx.DrawRoundedRectangle(leftBadgeX, leftBadgeY, leftBadgeW, badgeHeight+cardArc, badgeArc)
