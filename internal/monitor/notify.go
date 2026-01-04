@@ -114,6 +114,9 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 
 	danmakuRank := draw.BuildRankFromMap(stats.DanmakuUsers, nil, 5)
 
+	// 转换大航海列表
+	guardList := convertToGuardListItems(stats.GuardList)
+
 	reportData := &draw.LiveReportData{
 		UID:          monitor.UID,
 		Name:         monitor.Name,
@@ -127,6 +130,7 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 		SCCount:      stats.SCCount,
 		SCValue:      stats.SCValue,
 		GuardCount:   stats.GuardCount,
+		GuardList:    guardList,
 		WordCloudImg: wordCloudImg,
 	}
 
@@ -196,4 +200,22 @@ func convertToTimeSeriesData(points []TimePoint, startTime, endTime int64) *draw
 		StartTime: startTime,
 		EndTime:   endTime,
 	}
+}
+
+// convertToGuardListItems 将 monitor.GuardInfo 切片转换为 draw.GuardListItem
+func convertToGuardListItems(guards []GuardInfo) []draw.GuardListItem {
+	if len(guards) == 0 {
+		return nil
+	}
+
+	items := make([]draw.GuardListItem, len(guards))
+	for i, g := range guards {
+		items[i] = draw.GuardListItem{
+			UID:        g.UID,
+			Name:       g.Uname,
+			GuardLevel: g.GuardLevel,
+			Num:        g.Num,
+		}
+	}
+	return items
 }

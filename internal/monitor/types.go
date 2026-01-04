@@ -37,6 +37,14 @@ type TimePoint struct {
 	Weight    float64 // 权重 (弹幕=1, 礼物=价值, SC=价值)
 }
 
+// GuardInfo 大航海详细信息
+type GuardInfo struct {
+	UID        int64  // 用户UID
+	Uname      string // 用户名
+	GuardLevel int    // 1=总督, 2=提督, 3=舰长
+	Num        int    // 开通月数
+}
+
 // LiveStats 直播统计数据
 type LiveStats struct {
 	StartTime    int64
@@ -48,7 +56,8 @@ type LiveStats struct {
 	GiftUsers    map[int64]float64
 	SCCount      int
 	SCValue      float64
-	GuardCount   map[int]int
+	GuardCount   map[int]int // level -> count (保持向后兼容)
+	GuardList    []GuardInfo // 大航海详细列表
 
 	// 时间序列数据（用于互动曲线图）
 	DanmakuTimes []TimePoint // 弹幕时间点

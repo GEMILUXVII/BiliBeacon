@@ -7,6 +7,7 @@ func newLiveStats() *LiveStats {
 		DanmakuTexts: make([]string, 0),
 		GiftUsers:    make(map[int64]float64),
 		GuardCount:   make(map[int]int),
+		GuardList:    make([]GuardInfo, 0),
 		DanmakuTimes: make([]TimePoint, 0),
 		GiftTimes:    make([]TimePoint, 0),
 		SCTimes:      make([]TimePoint, 0),
@@ -25,6 +26,7 @@ func (s *LiveStats) Reset() {
 	s.SCCount = 0
 	s.SCValue = 0
 	s.GuardCount = make(map[int]int)
+	s.GuardList = make([]GuardInfo, 0)
 	s.DanmakuTimes = make([]TimePoint, 0)
 	s.GiftTimes = make([]TimePoint, 0)
 	s.SCTimes = make([]TimePoint, 0)
@@ -72,6 +74,13 @@ func copyLiveStats(src *LiveStats) LiveStats {
 		}
 	} else {
 		out.GuardCount = make(map[int]int)
+	}
+
+	// 复制大航海详细列表
+	if len(src.GuardList) > 0 {
+		out.GuardList = append([]GuardInfo(nil), src.GuardList...)
+	} else {
+		out.GuardList = make([]GuardInfo, 0)
 	}
 
 	// 复制时间序列数据（用于互动曲线图）

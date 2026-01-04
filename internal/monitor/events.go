@@ -69,7 +69,16 @@ func (m *Manager) handleGuard(monitor *RoomMonitor, event *danmaku.GuardEvent) {
 	monitor.mu.Lock()
 	defer monitor.mu.Unlock()
 
+	// 更新计数（向后兼容）
 	monitor.stats.GuardCount[event.GuardLevel]++
+
+	// 添加详细信息到列表
+	monitor.stats.GuardList = append(monitor.stats.GuardList, GuardInfo{
+		UID:        event.UID,
+		Uname:      event.Uname,
+		GuardLevel: event.GuardLevel,
+		Num:        event.Num,
+	})
 }
 
 // handleLiveStart 处理开播事件

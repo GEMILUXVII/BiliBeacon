@@ -391,7 +391,8 @@ type LiveReportData struct {
 	GiftRank     []RankItem // 礼物排行
 	SCCount      int
 	SCValue      float64
-	GuardCount   map[int]int // level -> count
+	GuardCount   map[int]int     // level -> count (用于统计显示)
+	GuardList    []GuardListItem // 大航海详细列表
 	// 词云数据
 	WordCloudImg []byte
 	// 互动曲线图数据
@@ -408,6 +409,14 @@ type RankItem struct {
 	Value interface{} // 数量或金额
 }
 
+// GuardListItem 大航海列表项
+type GuardListItem struct {
+	UID        int64
+	Name       string
+	GuardLevel int // 1=总督, 2=提督, 3=舰长
+	Num        int // 开通月数
+}
+
 // DrawLiveReport 绘制直播报告
 func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	if theme == nil {
@@ -415,7 +424,29 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	}
 
 	width := 1000
-	height := 1400 // 报告较长
+
+	// 动态计算高度
+	headerH := 200.0
+	statsH := 140.0
+	rankH := 420.0
+	wordCloudH := 0.0
+	if len(data.WordCloudImg) > 0 {
+		wordCloudH = 520.0 // 词云区域
+	}
+	chartH := 280.0 // 每个曲线图的高度
+	chartCount := 0
+	if data.DanmakuDiagram != nil && len(data.DanmakuDiagram.Points) > 0 {
+		chartCount++
+	}
+	if data.GiftDiagram != nil && len(data.GiftDiagram.Points) > 0 {
+		chartCount++
+	}
+	if data.SCDiagram != nil && len(data.SCDiagram.Points) > 0 {
+		chartCount++
+	}
+
+	// 总高度 = 各区域高度 + 间距 + 底部边距
+	height := int(headerH + 20 + statsH + 20 + rankH + 20 + wordCloudH + chartH*float64(chartCount) + 100)
 
 	canvas := NewCanvas(width, height, theme)
 
@@ -425,7 +456,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	canvas.DrawGradientBackground()
 
 	// 1. 头部卡片 (模拟 LiveStartCard 风格)
-	headerH := 200.0
+	// headerH already defined in height calculation
 	// 尝试使用头像作为模糊背景
 	faceImg, err := loadImageFromURL(data.FaceURL)
 	if err != nil || faceImg == nil {
@@ -474,7 +505,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 
 	// 2. 统计数据卡片
 	statsY := headerH + 20
-	statsH := 140.0
+	// statsH already defined in height calculation
 	canvas.DrawCard(theme.CardMargin, statsY, float64(width)-theme.CardMargin*2, statsH)
 
 	// 四列统计数据
@@ -511,7 +542,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 
 	// 3. 排行榜区域 (左右分栏)
 	rankY := statsY + statsH + 20
-	rankH := 420.0
+	// rankH already defined in height calculation
 	halfW := (float64(width) - theme.CardMargin*3) / 2
 
 	// Box 1: Danmaku
