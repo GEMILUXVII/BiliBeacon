@@ -4,3 +4,5 @@ bilibeacon.exe
 configs/cookies.txt
 /bilibeacon
 .idea/
+test_output/
+cmd/test_draw/main.go
