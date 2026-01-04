@@ -66,15 +66,22 @@ type DynamicCardData struct {
 	VideoDuration int // 秒
 	VideoPlay     int
 	VideoDanmaku  int
+	// 转发的原动态 (如果是转发动态)
+	OrigDynamic *DynamicCardData
 }
 
-// DrawDynamicCard 绘制动态卡片 (bilibili-dynamic-mirai-plugin-tc 风格)
+// DrawDynamicCard 绘制动态卡片 (统一风格 + 转发嵌套)
 func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
+	return drawDynamicCardInternal(data, theme, false)
+}
+
+// drawDynamicCardInternal 内部绘制函数，支持嵌套层级
+func drawDynamicCardInternal(data *DynamicCardData, theme *Theme, isNested bool) ([]byte, error) {
 	if theme == nil {
 		theme = DefaultTheme
 	}
 
-	// HD 尺寸配置
+	// HD 尺寸配置 (与 live_start_card 统一)
 	width := 1000
 	cardMargin := 28.0
 	cardPadding := 32.0
@@ -82,13 +89,34 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	badgeHeight := 42.0
 	badgeArc := 10.0
 
+	// 嵌套卡片使用较小的尺寸
+	if isNested {
+		cardMargin = 16.0
+		cardPadding = 24.0
+		cardArc = 16.0
+		badgeHeight = 0 // 嵌套卡片无徽章
+	}
+
 	// 计算各区域高度
-	avatarAreaH := 100.0 // 头像区域
+	avatarAreaH := 100.0
+	if isNested {
+		avatarAreaH = 80.0
+	}
 
 	// 内容高度
-	contentLines := wrapText(data.Content, 45)
+	maxChars := 45
+	if isNested {
+		maxChars = 40
+	}
+	contentLines := wrapText(data.Content, maxChars)
 	lineHeight := 32.0
+	if isNested {
+		lineHeight = 28.0
+	}
 	maxLines := 15
+	if isNested {
+		maxLines = 8
+	}
 	if len(contentLines) > maxLines {
 		contentLines = contentLines[:maxLines]
 		contentLines[maxLines-1] = contentLines[maxLines-1] + "..."
@@ -99,39 +127,32 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	}
 
 	// 媒体区域高度
-	mediaHeight := 0.0
-	if data.VideoCover != "" {
-		mediaHeight = 220.0
-	} else if len(data.Images) > 0 {
-		imgSize := 200.0
-		gap := 12.0
-		count := len(data.Images)
-		if count > 9 {
-			count = 9
-		}
-		cols := 3
-		if count == 1 {
-			imgSize = 350.0
-			cols = 1
-		} else if count == 2 || count == 4 {
-			cols = 2
-		}
-		rows := (count + cols - 1) / cols
-		mediaHeight = float64(rows)*imgSize + float64(rows-1)*gap
+	mediaHeight := calculateMediaHeight(data, isNested)
+
+	// 转发的原动态高度
+	origHeight := 0.0
+	if data.OrigDynamic != nil && !isNested {
+		origHeight = calculateNestedDynamicHeight(data.OrigDynamic) + 20
 	}
 
 	// 总卡片高度
-	cardH := avatarAreaH + contentHeight + cardPadding*2
+	cardH := avatarAreaH + contentHeight + cardPadding
 	if mediaHeight > 0 {
-		cardH += 30 + mediaHeight // 内容与媒体间距 + 媒体高度
+		cardH += 20 + mediaHeight
 	}
+	if origHeight > 0 {
+		cardH += origHeight
+	}
+
 	height := int(badgeHeight + cardH + cardMargin*2)
 
 	canvas := NewCanvas(width, height, theme)
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 
-	// 1. 渐变背景
-	canvas.DrawGradientBackground()
+	// 1. 渐变背景 (仅主卡片)
+	if !isNested {
+		canvas.DrawGradientBackground()
+	}
 
 	// 卡片位置
 	cardX := cardMargin
@@ -139,11 +160,134 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	cardW := float64(width) - cardMargin*2
 
 	// 2. 绘制卡片主体
-	canvas.DrawSoftShadow(cardX, cardY, cardW, cardH, cardArc, 12)
-	canvas.ctx.SetColor(color.White)
+	if isNested {
+		// 嵌套卡片使用较浅阴影和略灰背景
+		canvas.DrawSoftShadow(cardX, cardY, cardW, cardH, cardArc, 6)
+		canvas.ctx.SetColor(hexColor("#F5F5F5"))
+	} else {
+		canvas.DrawSoftShadow(cardX, cardY, cardW, cardH, cardArc, 12)
+		canvas.ctx.SetColor(color.White)
+	}
 	canvas.DrawRoundedRect(cardX, cardY, cardW, cardH, cardArc, true)
 
-	// 3. 左上角徽章 (动态类型)
+	// 3. 徽章 (仅主卡片)
+	if !isNested {
+		drawDynamicBadges(canvas, data, cardX, cardY, cardW, badgeHeight, badgeArc, cardArc)
+	}
+
+	// 4. 头像区域
+	contentX := cardX + cardPadding
+	avatarSize := 64.0
+	if isNested {
+		avatarSize = 48.0
+	}
+	avatarY := cardY + (avatarAreaH-avatarSize)/2
+
+	faceImg, err := loadImageFromURL(data.FaceURL)
+	if err != nil || faceImg == nil {
+		faceImg, _ = assets.GetDefaultFace()
+	}
+
+	if faceImg != nil {
+		canvas.DrawCircleImageSimple(faceImg, contentX, avatarY, avatarSize)
+	}
+
+	// 5. 名字和时间
+	textX := contentX + avatarSize + 16
+	drawDynamicAuthorInfo(canvas, data, theme, textX, avatarY, avatarSize, isNested)
+
+	// 6. 文本内容
+	textY := cardY + avatarAreaH
+	fontSize := 20.0
+	if isNested {
+		fontSize = 18.0
+	}
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	canvas.SetFontSize(fontSize)
+	canvas.ctx.SetColor(theme.TextColor)
+
+	for _, line := range contentLines {
+		canvas.ctx.DrawString(line, contentX, textY+20)
+		textY += lineHeight
+	}
+
+	// 7. 媒体内容
+	mediaY := textY + 10
+	drawDynamicMedia(canvas, data, theme, contentX, mediaY, isNested)
+
+	// 8. 转发原动态 (嵌套卡片)
+	if data.OrigDynamic != nil && !isNested {
+		origY := mediaY
+		if mediaHeight > 0 {
+			origY += mediaHeight + 10
+		}
+		drawNestedDynamic(canvas, data.OrigDynamic, theme, cardX+cardPadding, origY, cardW-cardPadding*2)
+	}
+
+	return encodePNG(canvas.Image())
+}
+
+// calculateMediaHeight 计算媒体区域高度
+func calculateMediaHeight(data *DynamicCardData, isNested bool) float64 {
+	if data.VideoCover != "" {
+		if isNested {
+			return 160.0
+		}
+		return 220.0
+	}
+	if len(data.Images) > 0 {
+		imgSize := 200.0
+		gap := 12.0
+		if isNested {
+			imgSize = 150.0
+			gap = 8.0
+		}
+		count := len(data.Images)
+		if count > 9 {
+			count = 9
+		}
+		cols := 3
+		if count == 1 {
+			imgSize = 350.0
+			if isNested {
+				imgSize = 250.0
+			}
+			cols = 1
+		} else if count == 2 || count == 4 {
+			cols = 2
+		}
+		rows := (count + cols - 1) / cols
+		return float64(rows)*imgSize + float64(rows-1)*gap
+	}
+	return 0
+}
+
+// calculateNestedDynamicHeight 计算嵌套动态高度
+func calculateNestedDynamicHeight(data *DynamicCardData) float64 {
+	badgeHeight := 32.0
+	avatarAreaH := 70.0
+	nestedPadding := 20.0
+
+	contentLines := wrapText(data.Content, 36)
+	if len(contentLines) > 6 {
+		contentLines = contentLines[:6]
+	}
+	contentHeight := float64(len(contentLines)) * 26.0
+	if contentHeight < 30 {
+		contentHeight = 30
+	}
+
+	mediaHeight := calculateMediaHeight(data, true)
+
+	nestedH := badgeHeight + avatarAreaH + contentHeight + nestedPadding
+	if mediaHeight > 0 {
+		nestedH += 16 + mediaHeight
+	}
+	return nestedH
+}
+
+// drawDynamicBadges 绘制动态徽章
+func drawDynamicBadges(canvas *Canvas, data *DynamicCardData, cardX, cardY, cardW, badgeHeight, badgeArc, cardArc float64) {
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(18)
 
@@ -159,7 +303,7 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	leftBadgeX := cardX
 	leftBadgeY := cardY - badgeHeight
 
-	// 粉色徽章背景 (根据动态类型选择颜色)
+	// 徽章颜色
 	badgeColor, textColor := getDynamicTypeBadgeColors(data.DynamicType)
 
 	canvas.ctx.SetColor(hexColor(badgeColor))
@@ -172,13 +316,13 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.DrawRoundedRectangle(leftBadgeX, leftBadgeY, leftBadgeW, badgeHeight, badgeArc)
 	canvas.ctx.Fill()
 
-	// B站 Logo (使用 SVG)
+	// B站 Logo (使用 PNG 图标避免 SVG 渲染问题)
 	iconX := leftBadgeX + badgePadW
 	iconY := leftBadgeY + (badgeHeight-float64(iconSize))/2
-	if logoImg, err := assets.LoadSVG(assets.SVGBilibiliLogo, iconSize, iconSize); err == nil {
-		canvas.DrawImageFit(logoImg, iconX, iconY, float64(iconSize), float64(iconSize))
+	if tvIcon, err := assets.LoadIcon(assets.IconTV); err == nil {
+		canvas.DrawImageFit(tvIcon, iconX, iconY, float64(iconSize), float64(iconSize))
 	} else {
-		// 回退：绘制简单的 "B" 圆形图标
+		// Fallback: 使用文字
 		canvas.ctx.SetColor(hexColor(textColor))
 		canvas.ctx.DrawCircle(iconX+float64(iconSize)/2, iconY+float64(iconSize)/2, float64(iconSize)/2-2)
 		canvas.ctx.Fill()
@@ -188,10 +332,11 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 	}
 
 	// 徽章文字
+	canvas.SetFontSize(18)
 	canvas.ctx.SetColor(hexColor(textColor))
 	canvas.ctx.DrawString(badgeText, iconX+float64(iconSize)+8, leftBadgeY+badgeHeight/2+6)
 
-	// 4. 右上角徽章 (动态 ID)
+	// 右上角徽章 (动态 ID)
 	roomText := data.DynamicID
 	if len(roomText) > 12 {
 		roomText = roomText[:12] + "..."
@@ -213,72 +358,64 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 
 	canvas.ctx.SetColor(hexColor("#1565C0"))
 	canvas.ctx.DrawStringAnchored(roomText, rightBadgeX+rightBadgeW/2, rightBadgeY+badgeHeight/2, 0.5, 0.35)
+}
 
-	// 5. 头像区域
-	contentX := cardX + cardPadding
-	avatarSize := 64.0
-	avatarY := cardY + (avatarAreaH-avatarSize)/2
-
-	faceImg, err := loadImageFromURL(data.FaceURL)
-	if err != nil || faceImg == nil {
-		faceImg, _ = assets.GetDefaultFace()
+// drawDynamicAuthorInfo 绘制作者信息
+func drawDynamicAuthorInfo(canvas *Canvas, data *DynamicCardData, theme *Theme, textX, avatarY, avatarSize float64, isNested bool) {
+	textBlockH := 24.0 + 8.0 + 16.0
+	if isNested {
+		textBlockH = 20.0 + 6.0 + 14.0
 	}
-
-	if faceImg != nil {
-		canvas.DrawCircleImageSimple(faceImg, contentX, avatarY, avatarSize)
-	}
-
-	// 名字和时间
-	textX := contentX + avatarSize + 20
-	textBlockH := 28.0 + 8.0 + 18.0
 	textStartY := avatarY + (avatarSize-textBlockH)/2
 
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(24)
+	fontSize := 24.0
+	if isNested {
+		fontSize = 20.0
+	}
+	canvas.SetFontSize(fontSize)
 	canvas.ctx.SetColor(theme.TextColor)
 
-	nameY := textStartY + 24
+	nameY := textStartY + fontSize
 	canvas.ctx.DrawString(data.Name, textX, nameY)
 
-	// Badges after name
-	nameWidth, _ := canvas.ctx.MeasureString(data.Name)
-	badgeX := textX + nameWidth + 10
-	if data.Official >= 0 {
-		if icon, err := assets.GetOfficialIconSVG(data.Official, 22); err == nil {
-			canvas.DrawImageFit(icon, badgeX, nameY-18, 22, 22)
-			badgeX += 28
+	// 认证徽章
+	if !isNested {
+		nameWidth, _ := canvas.ctx.MeasureString(data.Name)
+		badgeX := textX + nameWidth + 10
+		if data.Official >= 0 {
+			if icon, err := assets.GetOfficialIconSVG(data.Official, 22); err == nil {
+				canvas.DrawImageFit(icon, badgeX, nameY-18, 22, 22)
+				badgeX += 28
+			}
 		}
-	}
-	if data.IsVIP {
-		_ = canvas.DrawIconScaled(assets.IconVIP, badgeX, nameY-18, 22)
+		if data.IsVIP {
+			_ = canvas.DrawIconScaled(assets.IconVIP, badgeX, nameY-18, 22)
+		}
 	}
 
 	// 时间
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(14)
+	timeFontSize := 14.0
+	if isNested {
+		timeFontSize = 12.0
+	}
+	canvas.SetFontSize(timeFontSize)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	timeStr := formatRelativeTime(data.Timestamp)
-	canvas.ctx.DrawString(timeStr, textX, nameY+22)
+	canvas.ctx.DrawString(timeStr, textX, nameY+20)
+}
 
-	// 6. 文本内容
-	textY := cardY + avatarAreaH
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(20)
-	canvas.ctx.SetColor(theme.TextColor)
-
-	for _, line := range contentLines {
-		canvas.ctx.DrawString(line, contentX, textY+24)
-		textY += lineHeight
-	}
-
-	// 7. 媒体内容
-	mediaY := textY + 20
-	mediaX := contentX
-
+// drawDynamicMedia 绘制媒体内容
+func drawDynamicMedia(canvas *Canvas, data *DynamicCardData, theme *Theme, mediaX, mediaY float64, isNested bool) {
 	if data.VideoCover != "" {
 		// 视频卡片
 		vW := 380.0
 		vH := 200.0
+		if isNested {
+			vW = 280.0
+			vH = 150.0
+		}
 
 		img, err := loadImageFromURL(data.VideoCover)
 		if err == nil && img != nil {
@@ -288,10 +425,18 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 		// 视频标题
 		titleX := mediaX + vW + 24
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-		canvas.SetFontSize(20)
+		fontSize := 20.0
+		if isNested {
+			fontSize = 16.0
+		}
+		canvas.SetFontSize(fontSize)
 		canvas.ctx.SetColor(theme.TextColor)
 
-		vTitleLines := wrapText(data.VideoTitle, 28)
+		maxChars := 28
+		if isNested {
+			maxChars = 20
+		}
+		vTitleLines := wrapText(data.VideoTitle, maxChars)
 		for i, line := range vTitleLines {
 			if i > 2 {
 				break
@@ -301,7 +446,11 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 
 		// 视频统计
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-		canvas.SetFontSize(14)
+		statsFontSize := 14.0
+		if isNested {
+			statsFontSize = 12.0
+		}
+		canvas.SetFontSize(statsFontSize)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
 		minutes := data.VideoDuration / 60
 		seconds := data.VideoDuration % 60
@@ -312,10 +461,17 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 		// 图片网格
 		imgSize := 200.0
 		gap := 12.0
+		if isNested {
+			imgSize = 150.0
+			gap = 8.0
+		}
 		cols := 3
 
 		if len(data.Images) == 1 {
 			imgSize = 350.0
+			if isNested {
+				imgSize = 250.0
+			}
 			cols = 1
 		} else if len(data.Images) == 2 || len(data.Images) == 4 {
 			cols = 2
@@ -336,17 +492,134 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 			if err == nil && img != nil {
 				canvas.DrawImageWithShadow(img, x, y, imgSize, imgSize, 10, 6, 2)
 			} else {
-				// 加载失败时绘制占位符
 				canvas.ctx.SetColor(hexColor("#E0E0E0"))
 				canvas.DrawRoundedRect(x, y, imgSize, imgSize, 10, true)
 				canvas.ctx.SetColor(hexColor("#9E9E9E"))
-				canvas.SetFontSize(16)
+				canvas.SetFontSize(14)
 				canvas.ctx.DrawStringAnchored("图片加载失败", x+imgSize/2, y+imgSize/2, 0.5, 0.5)
 			}
 		}
 	}
+}
 
-	return encodePNG(canvas.Image())
+// drawNestedDynamic 绘制嵌套的原动态 (完整卡片风格)
+func drawNestedDynamic(canvas *Canvas, data *DynamicCardData, theme *Theme, x, y, maxW float64) {
+	nestedPadding := 20.0
+	nestedArc := 16.0
+	badgeHeight := 32.0
+	badgeArc := 8.0
+
+	// 计算嵌套卡片内容高度
+	avatarAreaH := 70.0
+	contentLines := wrapText(data.Content, 36)
+	if len(contentLines) > 6 {
+		contentLines = contentLines[:6]
+		contentLines[5] = contentLines[5] + "..."
+	}
+	contentHeight := float64(len(contentLines)) * 26.0
+	if contentHeight < 30 {
+		contentHeight = 30
+	}
+
+	mediaHeight := calculateMediaHeight(data, true)
+
+	nestedH := badgeHeight + avatarAreaH + contentHeight + nestedPadding
+	if mediaHeight > 0 {
+		nestedH += 16 + mediaHeight
+	}
+
+	// 卡片阴影和背景
+	canvas.DrawSoftShadow(x, y+badgeHeight, maxW, nestedH-badgeHeight, nestedArc, 6)
+	canvas.ctx.SetColor(hexColor("#FAFAFA"))
+	canvas.DrawRoundedRect(x, y+badgeHeight, maxW, nestedH-badgeHeight, nestedArc, true)
+
+	// 左上角徽章 (原动态类型)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(14)
+
+	badgeText := data.DynamicType
+	if badgeText == "" {
+		badgeText = "原动态"
+	}
+	textW, _ := canvas.ctx.MeasureString(badgeText)
+	iconSize := 16
+	badgePadW := 12.0
+	leftBadgeW := float64(iconSize) + textW + badgePadW*2.5
+
+	leftBadgeX := x
+	leftBadgeY := y
+
+	// 徽章颜色 (使用浅色版本)
+	badgeColor, textColor := getDynamicTypeBadgeColors(data.DynamicType)
+
+	canvas.ctx.SetColor(hexColor(badgeColor))
+	canvas.ctx.DrawRoundedRectangle(leftBadgeX, leftBadgeY, leftBadgeW, badgeHeight+nestedArc, badgeArc)
+	canvas.ctx.Fill()
+	canvas.ctx.SetColor(hexColor("#FAFAFA"))
+	canvas.ctx.DrawRectangle(leftBadgeX, y+badgeHeight, leftBadgeW, nestedArc)
+	canvas.ctx.Fill()
+	canvas.ctx.SetColor(hexColor(badgeColor))
+	canvas.ctx.DrawRoundedRectangle(leftBadgeX, leftBadgeY, leftBadgeW, badgeHeight, badgeArc)
+	canvas.ctx.Fill()
+
+	// 徽章图标 (使用 FORWARD.svg，渲染 2x 尺寸)
+	iconX := leftBadgeX + badgePadW
+	iconY := leftBadgeY + (badgeHeight-float64(iconSize))/2
+	renderSize := iconSize * 2
+	if forwardIcon, err := assets.LoadSVG(assets.SVGForward, renderSize, renderSize); err == nil {
+		canvas.DrawImageFit(forwardIcon, iconX, iconY, float64(iconSize), float64(iconSize))
+	} else {
+		// Fallback: 绘制简单的转发符号
+		canvas.ctx.SetColor(hexColor(textColor))
+		canvas.ctx.DrawCircle(iconX+float64(iconSize)/2, iconY+float64(iconSize)/2, float64(iconSize)/2-1)
+		canvas.ctx.Fill()
+	}
+
+	// 徽章文字
+	canvas.SetFontSize(14)
+	canvas.ctx.SetColor(hexColor(textColor))
+	canvas.ctx.DrawString(badgeText, iconX+float64(iconSize)+6, leftBadgeY+badgeHeight/2+5)
+
+	// 头像区域
+	contentX := x + nestedPadding
+	avatarSize := 48.0
+	avatarY := y + badgeHeight + (avatarAreaH-avatarSize)/2
+
+	faceImg, _ := loadImageFromURL(data.FaceURL)
+	if faceImg == nil {
+		faceImg, _ = assets.GetDefaultFace()
+	}
+	if faceImg != nil {
+		canvas.DrawCircleImageSimple(faceImg, contentX, avatarY, avatarSize)
+	}
+
+	// 名字和时间
+	textX := contentX + avatarSize + 12
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(18)
+	canvas.ctx.SetColor(theme.TextColor)
+	nameY := avatarY + 18
+	canvas.ctx.DrawString(data.Name, textX, nameY)
+
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	canvas.SetFontSize(12)
+	canvas.ctx.SetColor(theme.SecondaryTextColor)
+	canvas.ctx.DrawString(formatRelativeTime(data.Timestamp), textX, nameY+18)
+
+	// 内容
+	textY := y + badgeHeight + avatarAreaH
+	canvas.SetFontSize(16)
+	canvas.ctx.SetColor(theme.TextColor)
+	for _, line := range contentLines {
+		canvas.ctx.DrawString(line, contentX, textY+16)
+		textY += 26
+	}
+
+	// 媒体内容
+	if data.VideoCover != "" || len(data.Images) > 0 {
+		mediaY := textY + 8
+		drawDynamicMedia(canvas, data, theme, contentX, mediaY, true)
+	}
 }
 
 // formatRelativeTime 格式化相对时间
