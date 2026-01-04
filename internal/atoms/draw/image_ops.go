@@ -150,3 +150,64 @@ func (c *Canvas) DrawIconScaled(name string, x, y, size float64) error {
 	c.DrawImageFit(img, x, y, size, size)
 	return nil
 }
+
+// DrawImageWithRoundedCorners 绘制带圆角的图片
+// tl, tr, bl, br 分别控制 左上、右上、左下、右下 角是否圆角
+func (c *Canvas) DrawImageWithRoundedCorners(img image.Image, x, y, w, h, radius float64, tl, tr, bl, br bool) {
+	c.ctx.Push()
+
+	// 创建带圆角的剪裁区域
+	c.drawSelectiveRoundedRect(x, y, w, h, radius, tl, tr, bl, br)
+	c.ctx.Clip()
+
+	// 绘制图片 (Cover模式)
+	c.DrawImageCover(img, x, y, w, h)
+
+	c.ctx.Pop()
+}
+
+// drawSelectiveRoundedRect 绘制选择性圆角矩形路径
+func (c *Canvas) drawSelectiveRoundedRect(x, y, w, h, r float64, tl, tr, bl, br bool) {
+	c.ctx.NewSubPath()
+
+	// 左上角
+	if tl {
+		c.ctx.MoveTo(x+r, y)
+	} else {
+		c.ctx.MoveTo(x, y)
+	}
+
+	// 上边 + 右上角
+	if tr {
+		c.ctx.LineTo(x+w-r, y)
+		c.ctx.DrawArc(x+w-r, y+r, r, -math.Pi/2, 0)
+	} else {
+		c.ctx.LineTo(x+w, y)
+	}
+
+	// 右边 + 右下角
+	if br {
+		c.ctx.LineTo(x+w, y+h-r)
+		c.ctx.DrawArc(x+w-r, y+h-r, r, 0, math.Pi/2)
+	} else {
+		c.ctx.LineTo(x+w, y+h)
+	}
+
+	// 下边 + 左下角
+	if bl {
+		c.ctx.LineTo(x+r, y+h)
+		c.ctx.DrawArc(x+r, y+h-r, r, math.Pi/2, math.Pi)
+	} else {
+		c.ctx.LineTo(x, y+h)
+	}
+
+	// 左边 + 左上角
+	if tl {
+		c.ctx.LineTo(x, y+r)
+		c.ctx.DrawArc(x+r, y+r, r, math.Pi, 3*math.Pi/2)
+	} else {
+		c.ctx.LineTo(x, y)
+	}
+
+	c.ctx.ClosePath()
+}
