@@ -112,19 +112,25 @@ func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
 	return encodePNG(ctx.Image())
 }
 
-// tryPlaceWord 尝试放置词
+// tryPlaceWord 尝试放置词（使用椭圆形螺旋更好地填充矩形）
 func tryPlaceWord(ctx *gg.Context, text string, tw, th float64, width, height int, placed []image.Rectangle) []image.Rectangle {
-	// 螺旋状尝试放置
 	centerX := float64(width) / 2
 	centerY := float64(height) / 2
 
-	for r := 0.0; r < math.Max(float64(width), float64(height))/2; r += 5 {
-		for angle := 0.0; angle < 2*math.Pi; angle += math.Pi / 12 {
-			x := centerX + r*math.Cos(angle) - tw/2
+	// 根据宽高比计算椭圆系数
+	aspectRatio := float64(width) / float64(height)
+
+	// 使用椭圆形螺旋，根据宽高比拉伸
+	maxRadius := math.Max(float64(width), float64(height)) / 2
+	for r := 0.0; r < maxRadius; r += 4 {
+		for angle := 0.0; angle < 2*math.Pi; angle += math.Pi / 16 {
+			// 椭圆形螺旋：X方向按宽高比拉伸
+			x := centerX + r*aspectRatio*math.Cos(angle) - tw/2
 			y := centerY + r*math.Sin(angle) + th/2
 
-			// 边界检查
-			if x < 0 || y-th < 0 || x+tw > float64(width) || y > float64(height) {
+			// 边界检查（留一些边距）
+			margin := 5.0
+			if x < margin || y-th < margin || x+tw > float64(width)-margin || y > float64(height)-margin {
 				continue
 			}
 
@@ -150,17 +156,15 @@ func collides(r image.Rectangle, others []image.Rectangle) bool {
 	return false
 }
 
-// CountWords 统计词频
+// CountWords 统计词频（使用 gse 专业分词）
 func CountWords(texts []string) []WordItem {
-	// 简单分词统计
 	wordCount := make(map[string]int)
 
 	for _, text := range texts {
-		words := segmentText(text)
+		// 使用专业分词器（带停用词过滤）
+		words := SegmentTextForWordCloud(text)
 		for _, word := range words {
-			if len([]rune(word)) >= 2 { // 至少2个字符
-				wordCount[word]++
-			}
+			wordCount[word]++
 		}
 	}
 
