@@ -38,7 +38,7 @@ BiliBeacon 是由 `GEMILUXVII` 开发的 Bilibili 直播/动态监控与推送�
 
 ```
 BiliBeacon/
-├── cmd/bililive/       # 主程序入口
+├── cmd/bilibeacon/     # 主程序入口
 ├── configs/            # 配置文件示例
 ├── internal/
 │   ├── api/            # Bilibili API 客户端
@@ -63,7 +63,7 @@ cd BiliBeacon
 
 # 拉取依赖并构建
 go mod tidy
-go build -o bilibeacon ./cmd/bililive
+go build -o bilibeacon ./cmd/bilibeacon
 ```
 
 ### 配置
@@ -89,7 +89,7 @@ vim configs/config.yaml
 ## 常用命令与 API
 
 - 本程序通过配置文件启动，提供本地 HTTP API（可选），用于查询状态、添加/删除订阅房间。
-- 参考 `cmd/bililive/main.go` 与 `internal/server/api.go` 获取可用接口与参数。
+- 参考 `cmd/bilibeacon/main.go` 与 `internal/server/api.go` 获取可用接口与参数。
 
 ## 配置说明
 
@@ -104,7 +104,7 @@ vim configs/config.yaml
 ## 文件结构（示例）
 
 ```
-cmd/bililive/main.go       # 程序入口与 API 适配器
+cmd/bilibeacon/main.go     # 程序入口与 API 适配器
 configs/config.example.yaml
 internal/api/*              # B站 API 客户端
 internal/danmaku/*          # 协议、连接、重连
