@@ -151,8 +151,8 @@ func (c *Connection) Close() {
 	if c.conn != nil {
 		c.conn.Close()
 	}
-	close(c.eventCh)
 	<-c.doneCh
+	close(c.eventCh)
 	c.dispatchWg.Wait()
 }
 

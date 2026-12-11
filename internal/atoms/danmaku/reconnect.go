@@ -205,7 +205,9 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 		log.Printf("连接成功 (房间 %d)", rc.RoomID)
 		retries = 0
 		delay = rc.Config.InitialDelay
+		rc.mu.Lock()
 		rc.conn = conn
+		rc.mu.Unlock()
 
 		// 等待连接断开
 		select {
