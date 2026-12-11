@@ -148,14 +148,16 @@ func (h *HybridStorage) ClearDanmakuList(uid int64) {
 
 // SetLastDynamicID 设置最新动态ID
 func (h *HybridStorage) SetLastDynamicID(uid int64, dynamicID string) error {
+	if err := h.persist.SetKV(fmt.Sprintf("dynamic:last:%d", uid), dynamicID); err != nil {
+		return err
+	}
 	// 写入缓存
 	if h.cache != nil {
 		if err := h.cache.SetLastDynamicID(uid, dynamicID); err != nil {
 			log.Printf("写入动态ID缓存失败: %v", err)
 		}
 	}
-	// 同时写入数据库 (通过 KV 存储)
-	return h.persist.SetKV(fmt.Sprintf("dynamic:last:%d", uid), dynamicID)
+	return nil
 }
 
 // GetLastDynamicID 获取最新动态ID

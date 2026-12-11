@@ -20,9 +20,11 @@ type DynamicScheduler struct {
 	storage        *storage.HybridStorage
 	localLock      *inProcessLock
 	lastDynamicIDs map[int64]string
+	pending        map[int64]*dynamicDelivery
 	mu             sync.RWMutex
+	lifecycleMu    sync.Mutex
 	stopCh         chan struct{}
-	running        bool
+	doneCh         chan struct{}
 	startTime      time.Time
 }
 
@@ -35,29 +37,20 @@ func NewDynamicScheduler(cfg *config.Config, apiClient *api.Client, pusher pushe
 		storage:        storage,
 		localLock:      newInProcessLock(),
 		lastDynamicIDs: make(map[int64]string),
-		stopCh:         make(chan struct{}),
+		pending:        make(map[int64]*dynamicDelivery),
 		startTime:      time.Now(),
 	}
 }
 
 // Start 启动动态检测
 func (s *DynamicScheduler) Start() error {
-	s.mu.Lock()
-	if s.running {
-		s.mu.Unlock()
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.doneCh != nil {
 		return nil
 	}
-	if s.stopCh == nil {
-		s.stopCh = make(chan struct{})
-	} else {
-		select {
-		case <-s.stopCh:
-			s.stopCh = make(chan struct{})
-		default:
-		}
-	}
-	s.running = true
-	s.mu.Unlock()
+	s.stopCh = make(chan struct{})
+	s.doneCh = make(chan struct{})
 
 	s.initDynamicBaseline()
 	go s.runLoop()
@@ -68,19 +61,14 @@ func (s *DynamicScheduler) Start() error {
 
 // Stop 停止动态检测
 func (s *DynamicScheduler) Stop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if !s.running {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.doneCh == nil {
 		return
 	}
-
-	select {
-	case <-s.stopCh:
-	default:
-		close(s.stopCh)
-	}
-	s.running = false
+	close(s.stopCh)
+	<-s.doneCh
+	s.doneCh = nil
 	log.Println("动态检测调度器已停止")
 }
 
@@ -104,6 +92,16 @@ func (s *DynamicScheduler) initDynamicBaseline() {
 	needInit := make([]int64, 0)
 	for uid := range subscribedUIDs {
 		if _, ok := s.lastDynamicIDs[uid]; !ok {
+			pending, err := s.getDynamicDelivery(uid)
+			if err != nil {
+				log.Printf("读取动态投递进度失败 UID=%d: %v", uid, err)
+				delete(subscribedUIDs, uid)
+				continue
+			}
+			if pending != nil {
+				delete(subscribedUIDs, uid)
+				continue
+			}
 			needInit = append(needInit, uid)
 		}
 	}
@@ -131,6 +129,7 @@ func (s *DynamicScheduler) initDynamicBaseline() {
 
 // runLoop 检测循环
 func (s *DynamicScheduler) runLoop() {
+	defer close(s.doneCh)
 	interval := time.Duration(s.cfg.Check.DynamicInterval) * time.Second
 	if interval < 15*time.Second {
 		interval = 15 * time.Second
@@ -166,25 +165,20 @@ func (s *DynamicScheduler) checkAllUsers() {
 	result, err := s.apiClient.GetAllFollowedDynamics("")
 	if err != nil {
 		log.Printf("获取关注动态失败: %v", err)
-		return
-	}
-
-	if len(result.Items) == 0 {
-		return
 	}
 
 	dynamicsByUID := make(map[int64][]*api.DynamicItem)
-	for i := range result.Items {
-		item := &result.Items[i]
-		authorUID := item.Modules.ModuleAuthor.Mid
-		if _, ok := subscribedUIDs[authorUID]; ok {
-			dynamicsByUID[authorUID] = append(dynamicsByUID[authorUID], item)
+	if result != nil {
+		for i := range result.Items {
+			item := &result.Items[i]
+			authorUID := item.Modules.ModuleAuthor.Mid
+			if _, ok := subscribedUIDs[authorUID]; ok {
+				dynamicsByUID[authorUID] = append(dynamicsByUID[authorUID], item)
+			}
 		}
 	}
 
-	for uid, dynamics := range dynamicsByUID {
-		sub := subscribedUIDs[uid]
-
+	for uid, sub := range subscribedUIDs {
 		lockKey := fmt.Sprintf("dynamic:lock:%d", uid)
 		lockTTL := time.Duration(s.cfg.Check.DynamicInterval*2) * time.Second
 		if lockTTL < 15*time.Second {
@@ -201,24 +195,56 @@ func (s *DynamicScheduler) checkAllUsers() {
 			continue
 		}
 
-		newDynamics := s.filterNewDynamics(uid, dynamics)
-		if len(newDynamics) == 0 {
-			s.unlock(lockKey)
-			continue
-		}
-
-		for _, dynamic := range newDynamics {
-			succeeded := false
-			if err := s.sendDynamicNotification(*sub, dynamic, &succeeded); err != nil {
-				log.Printf("发送动态通知失败 UID=%d DynamicID=%s: %v", uid, dynamic.IDStr, err)
-			}
-			if succeeded {
-				s.commitLastDynamicID(uid, dynamic.IDStr)
-			}
+		if err := s.deliverNewDynamics(sub, dynamicsByUID[uid]); err != nil {
+			log.Printf("动态投递失败 UID=%d: %v", uid, err)
 		}
 
 		s.unlock(lockKey)
 	}
+}
+
+func (s *DynamicScheduler) deliverNewDynamics(sub *config.Subscription, dynamics []*api.DynamicItem) error {
+	uid := sub.UID
+	if s.storage != nil {
+		lastID, err := s.storage.GetLastDynamicID(uid)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.lastDynamicIDs[uid] = lastID
+		s.mu.Unlock()
+	}
+	pending, err := s.getDynamicDelivery(uid)
+	if err != nil {
+		return err
+	}
+	if pending != nil {
+		s.mu.RLock()
+		lastID := s.lastDynamicIDs[uid]
+		s.mu.RUnlock()
+		if pending.Item.IDStr != lastID {
+			if err := s.deliverDynamic(uid, sub.Targets, pending); err != nil {
+				return fmt.Errorf("动态 %s: %w", pending.Item.IDStr, err)
+			}
+		}
+		if err := s.saveDynamicDelivery(uid, nil); err != nil {
+			return err
+		}
+	}
+
+	for _, dynamic := range s.filterNewDynamics(uid, dynamics) {
+		delivery := &dynamicDelivery{Item: dynamic}
+		if err := s.saveDynamicDelivery(uid, delivery); err != nil {
+			return err
+		}
+		if err := s.deliverDynamic(uid, sub.Targets, delivery); err != nil {
+			return fmt.Errorf("动态 %s: %w", dynamic.IDStr, err)
+		}
+		if err := s.saveDynamicDelivery(uid, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // filterNewDynamics 从动态列表中筛选出新动态
@@ -240,18 +266,14 @@ func (s *DynamicScheduler) filterNewDynamics(uid int64, dynamics []*api.DynamicI
 			}
 		}
 
-		s.mu.Lock()
-		s.lastDynamicIDs[uid] = dynamics[0].IDStr
-		s.mu.Unlock()
-		if s.storage != nil {
-			_ = s.storage.SetLastDynamicID(uid, dynamics[0].IDStr)
-		}
-
 		if len(dynamicsAfterStart) > 0 {
 			for i, j := 0, len(dynamicsAfterStart)-1; i < j; i, j = i+1, j-1 {
 				dynamicsAfterStart[i], dynamicsAfterStart[j] = dynamicsAfterStart[j], dynamicsAfterStart[i]
 			}
 			return dynamicsAfterStart
+		}
+		if err := s.commitLastDynamicID(uid, dynamics[0].IDStr); err != nil {
+			log.Printf("写入动态基线失败 UID=%d: %v", uid, err)
 		}
 		return nil
 	}
