@@ -67,6 +67,7 @@ type DynamicCardData struct {
 	VideoDuration int // 秒
 	VideoPlay     int
 	VideoDanmaku  int
+	Major         *MajorContent
 	// 转发的原动态 (如果是转发动态)
 	OrigDynamic *DynamicCardData
 }
@@ -97,6 +98,8 @@ func drawDynamicCardInternal(data *DynamicCardData, theme *Theme, isNested bool)
 		cardArc = 16.0
 		badgeHeight = 0 // 嵌套卡片无徽章
 	}
+	cardW := float64(width) - cardMargin*2
+	contentW := cardW - cardPadding*2
 
 	// 计算各区域高度
 	avatarAreaH := 100.0
@@ -128,12 +131,12 @@ func drawDynamicCardInternal(data *DynamicCardData, theme *Theme, isNested bool)
 	}
 
 	// 媒体区域高度
-	mediaHeight := calculateMediaHeight(data, isNested)
+	mediaHeight := calculateMediaHeight(data, contentW, isNested)
 
 	// 转发的原动态高度
 	origHeight := 0.0
 	if data.OrigDynamic != nil && !isNested {
-		origHeight = calculateNestedDynamicHeight(data.OrigDynamic) + 20
+		origHeight = calculateNestedDynamicHeight(data.OrigDynamic, contentW) + 20
 	}
 
 	// 总卡片高度
@@ -158,7 +161,6 @@ func drawDynamicCardInternal(data *DynamicCardData, theme *Theme, isNested bool)
 	// 卡片位置
 	cardX := cardMargin
 	cardY := cardMargin + badgeHeight
-	cardW := float64(width) - cardMargin*2
 
 	// 2. 绘制卡片主体
 	if isNested {
@@ -208,13 +210,13 @@ func drawDynamicCardInternal(data *DynamicCardData, theme *Theme, isNested bool)
 	canvas.ctx.SetColor(theme.TextColor)
 
 	for _, line := range contentLines {
-		canvas.ctx.DrawString(line, contentX, textY+20)
+		canvas.ctx.DrawString(canvas.fitText(line, contentW), contentX, textY+20)
 		textY += lineHeight
 	}
 
 	// 7. 媒体内容
 	mediaY := textY + 10
-	drawDynamicMedia(canvas, data, theme, contentX, mediaY, isNested)
+	drawDynamicMedia(canvas, data, theme, contentX, mediaY, contentW, isNested)
 
 	// 8. 转发原动态 (嵌套卡片)
 	if data.OrigDynamic != nil && !isNested {
@@ -229,7 +231,10 @@ func drawDynamicCardInternal(data *DynamicCardData, theme *Theme, isNested bool)
 }
 
 // calculateMediaHeight 计算媒体区域高度
-func calculateMediaHeight(data *DynamicCardData, isNested bool) float64 {
+func calculateMediaHeight(data *DynamicCardData, maxWidth float64, isNested bool) float64 {
+	if height := CalcMajorContentHeight(data.Major, maxWidth, isNested); height > 0 {
+		return height
+	}
 	if data.VideoCover != "" {
 		if isNested {
 			return 160.0
@@ -264,7 +269,7 @@ func calculateMediaHeight(data *DynamicCardData, isNested bool) float64 {
 }
 
 // calculateNestedDynamicHeight 计算嵌套动态高度
-func calculateNestedDynamicHeight(data *DynamicCardData) float64 {
+func calculateNestedDynamicHeight(data *DynamicCardData, maxWidth float64) float64 {
 	badgeHeight := 32.0
 	avatarAreaH := 70.0
 	nestedPadding := 20.0
@@ -278,7 +283,7 @@ func calculateNestedDynamicHeight(data *DynamicCardData) float64 {
 		contentHeight = 30
 	}
 
-	mediaHeight := calculateMediaHeight(data, true)
+	mediaHeight := calculateMediaHeight(data, maxWidth-nestedPadding*2, true)
 
 	nestedH := badgeHeight + avatarAreaH + contentHeight + nestedPadding
 	if mediaHeight > 0 {
@@ -408,7 +413,11 @@ func drawDynamicAuthorInfo(canvas *Canvas, data *DynamicCardData, theme *Theme, 
 }
 
 // drawDynamicMedia 绘制媒体内容
-func drawDynamicMedia(canvas *Canvas, data *DynamicCardData, theme *Theme, mediaX, mediaY float64, isNested bool) {
+func drawDynamicMedia(canvas *Canvas, data *DynamicCardData, theme *Theme, mediaX, mediaY, maxWidth float64, isNested bool) {
+	if CalcMajorContentHeight(data.Major, maxWidth, isNested) > 0 {
+		_, _ = DrawMajorContent(canvas, data.Major, theme, mediaX, mediaY, maxWidth, isNested)
+		return
+	}
 	if data.VideoCover != "" {
 		// 视频卡片
 		vW := 380.0
@@ -442,7 +451,7 @@ func drawDynamicMedia(canvas *Canvas, data *DynamicCardData, theme *Theme, media
 			if i > 2 {
 				break
 			}
-			canvas.ctx.DrawString(line, titleX, mediaY+28+float64(i)*28)
+			canvas.ctx.DrawString(canvas.fitText(line, mediaX+maxWidth-titleX), titleX, mediaY+28+float64(i)*28)
 		}
 
 		// 视频统计
@@ -522,7 +531,8 @@ func drawNestedDynamic(canvas *Canvas, data *DynamicCardData, theme *Theme, x, y
 		contentHeight = 30
 	}
 
-	mediaHeight := calculateMediaHeight(data, true)
+	mediaWidth := maxW - nestedPadding*2
+	mediaHeight := calculateMediaHeight(data, mediaWidth, true)
 
 	nestedH := badgeHeight + avatarAreaH + contentHeight + nestedPadding
 	if mediaHeight > 0 {
@@ -617,9 +627,9 @@ func drawNestedDynamic(canvas *Canvas, data *DynamicCardData, theme *Theme, x, y
 	}
 
 	// 媒体内容
-	if data.VideoCover != "" || len(data.Images) > 0 {
+	if mediaHeight > 0 {
 		mediaY := textY + 8
-		drawDynamicMedia(canvas, data, theme, contentX, mediaY, true)
+		drawDynamicMedia(canvas, data, theme, contentX, mediaY, mediaWidth, true)
 	}
 }
 

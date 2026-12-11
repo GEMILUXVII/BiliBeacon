@@ -177,6 +177,10 @@ func drawMajorArchive(canvas *Canvas, info *ArchiveInfo, theme *Theme, x, y, max
 
 		// 底部渐变遮罩
 		drawCoverGradientMask(canvas, x, y+coverHeight-40, maxWidth, 40)
+	} else {
+		canvas.ctx.SetColor(hexColor("#39455C"))
+		canvas.drawSelectiveRoundedRect(x, y, maxWidth, coverHeight, cardArc, true, true, false, false)
+		canvas.ctx.Fill()
 	}
 
 	// 时长标签
@@ -184,12 +188,13 @@ func drawMajorArchive(canvas *Canvas, info *ArchiveInfo, theme *Theme, x, y, max
 		drawDurationBadge(canvas, info.DurationText, x+padding, y+coverHeight-28)
 	}
 
-	// 播放量
-	if info.PlayCount > 0 {
-		playText := formatCount(info.PlayCount) + "播放"
-		canvas.SetFontSize(12)
+	// 播放和弹幕统计
+	if info.PlayCount > 0 || info.DanmakuCount > 0 {
+		stats := fmt.Sprintf("%s 播放 · %s 弹幕", formatCount(info.PlayCount), formatCount(info.DanmakuCount))
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		canvas.SetFontSize(16)
 		canvas.ctx.SetColor(color.White)
-		canvas.ctx.DrawString(playText, x+padding+70, y+coverHeight-12)
+		canvas.ctx.DrawString(stats, x+padding+86, y+coverHeight-12)
 	}
 
 	// 徽章
@@ -591,11 +596,4 @@ func formatCount(n int64) string {
 		return fmt.Sprintf("%.1f万", float64(n)/10000)
 	}
 	return fmt.Sprintf("%d", n)
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
