@@ -1,7 +1,6 @@
 package draw
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -10,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/GEMILUXVII/BiliBeacon/assets"
 	"github.com/fogleman/gg"
 )
 
@@ -73,17 +73,18 @@ func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
 		maxWeight = 1
 	}
 
-	ctx := gg.NewContext(cfg.Width, cfg.Height)
+	canvas := NewCanvas(cfg.Width, cfg.Height, nil)
+	if cfg.FontPath == "" || canvas.LoadFont(cfg.FontPath) != nil {
+		if err := canvas.LoadEmbeddedFontToCanvas(assets.FontCloud); err != nil {
+			return nil, err
+		}
+	}
+	ctx := canvas.ctx
 	ctx.SetColor(color.White)
 	ctx.Clear()
 
 	// 已放置的矩形区域
 	var placed []image.Rectangle
-
-	// 加载字体 (使用系统默认)
-	// TODO: 支持自定义字体
-
-	fontPaths := candidateFonts(cfg)
 
 	for i, word := range words {
 		if word.Text == "" {
@@ -98,10 +99,7 @@ func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
 		wordColor := cfg.Colors[i%len(cfg.Colors)]
 		ctx.SetColor(wordColor)
 
-		// 尝试加载字体，失败则报错退出
-		if err := loadFontFace(ctx, fontPaths, fontSize); err != nil {
-			return nil, err
-		}
+		canvas.SetFontSize(fontSize)
 
 		tw, th := ctx.MeasureString(word.Text)
 
@@ -135,7 +133,7 @@ func tryPlaceWord(ctx *gg.Context, text string, tw, th float64, width, height in
 			}
 
 			// 碰撞检测
-			rect := image.Rect(int(x), int(y-th), int(x+tw), int(y))
+			rect := image.Rect(int(x), int(y-th), int(math.Ceil(x+tw)), int(math.Ceil(y))).Inset(-2)
 			if !collides(rect, placed) {
 				ctx.DrawString(text, x, y)
 				return append(placed, rect)
@@ -306,32 +304,4 @@ func normalizeConfig(cfg *WordCloudConfig) *WordCloudConfig {
 	}
 
 	return &out
-}
-
-// candidateFonts 返回可用字体路径的候选列表（按优先级）
-func candidateFonts(cfg *WordCloudConfig) []string {
-	var fonts []string
-	if cfg != nil && cfg.FontPath != "" {
-		fonts = append(fonts, cfg.FontPath)
-	}
-	fonts = append(fonts,
-		"C:\\Windows\\Fonts\\msyh.ttc",
-		"C:\\Windows\\Fonts\\simhei.ttf",
-		"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-	)
-	return fonts
-}
-
-// loadFontFace 依次尝试加载字体
-func loadFontFace(ctx *gg.Context, fontPaths []string, size float64) error {
-	for _, path := range fontPaths {
-		if path == "" {
-			continue
-		}
-		if err := ctx.LoadFontFace(path, size); err == nil {
-			return nil
-		}
-	}
-	return fmt.Errorf("没有可用的字体，请配置 image.font_path")
 }

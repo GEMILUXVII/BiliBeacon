@@ -17,9 +17,7 @@ var (
 // initSegmenter 初始化分词器（只执行一次）
 func initSegmenter() error {
 	segmenterOnce.Do(func() {
-		// 使用嵌入的默认词典
-		// gse 会自动使用内置词典，无需指定路径
-		segmenterErr = segmenter.LoadDict()
+		segmenterErr = segmenter.LoadDictEmbed()
 	})
 	return segmenterErr
 }
