@@ -719,28 +719,41 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 
 	width := 1000
 
-	// 动态计算高度
-	headerH := 200.0
-	statsH := 140.0
-	rankH := 420.0
-	wordCloudH := 0.0
-	if len(data.WordCloudImg) > 0 {
-		wordCloudH = 520.0 // 词云区域
-	}
-	chartH := 280.0 // 每个曲线图的高度
-	chartCount := 0
-	if data.DanmakuDiagram != nil && len(data.DanmakuDiagram.Points) > 0 {
-		chartCount++
-	}
-	if data.GiftDiagram != nil && len(data.GiftDiagram.Points) > 0 {
-		chartCount++
-	}
-	if data.SCDiagram != nil && len(data.SCDiagram.Points) > 0 {
-		chartCount++
+	const (
+		headerH    = 200
+		statsH     = 140
+		wordCloudH = 500
+		chartH     = 280
+		gap        = 20
+	)
+	rankRows := max(1, min(5, max(len(data.DanmakuRank), len(data.GiftRank))))
+	rankH := 66.0 + float64(rankRows)*42
+	guardH := 0.0
+	if len(data.GuardList) > 0 {
+		guardH = 66 + float64((len(data.GuardList)+1)/2)*40
 	}
 
-	// 总高度 = 各区域高度 + 间距 + 底部边距
-	height := int(headerH + 20 + statsH + 20 + rankH + 20 + wordCloudH + chartH*float64(chartCount) + 100)
+	diagrams := []struct {
+		title string
+		data  *TimeSeriesData
+		color string
+	}{
+		{"弹幕互动曲线（条）", data.DanmakuDiagram, "#D64676"},
+		{"礼物互动曲线（元）", data.GiftDiagram, "#BA720C"},
+		{"醒目留言互动曲线（元）", data.SCDiagram, "#237AB4"},
+	}
+	height := headerH + gap + statsH + gap + int(rankH) + gap + 28
+	if guardH > 0 {
+		height += int(guardH) + gap
+	}
+	if len(data.WordCloudImg) > 0 {
+		height += wordCloudH + gap
+	}
+	for _, diagram := range diagrams {
+		if diagram.data != nil && len(diagram.data.Points) > 0 {
+			height += chartH + gap
+		}
+	}
 
 	canvas := NewCanvas(width, height, theme)
 
@@ -760,10 +773,12 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	if faceImg != nil {
 		blurred := canvas.BlurImage(faceImg, 60)
 		canvas.DrawImageCover(blurred, 0, 0, float64(width), headerH)
-		canvas.DrawDimOverlay(0.5)
+		canvas.ctx.SetRGBA(0, 0, 0, 0.5)
+		canvas.ctx.DrawRectangle(0, 0, float64(width), headerH)
+		canvas.ctx.Fill()
 	} else {
 		// Fallback header background
-		canvas.ctx.SetColor(theme.PrimaryColors[0])
+		canvas.ctx.SetColor(hexColor("#39455C"))
 		canvas.ctx.DrawRectangle(0, 0, float64(width), headerH)
 		canvas.ctx.Fill()
 	}
@@ -781,10 +796,12 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	canvas.ctx.SetColor(color.White)
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(36)
-	canvas.DrawText(data.Name, infoX, infoY)
+	canvas.ctx.DrawString(canvas.fitText(data.Name, float64(width)-infoX-30), infoX, infoY)
 
 	canvas.SetFontSize(24)
-	canvas.DrawText(data.Title, infoX, infoY+40)
+	if data.Title != "" {
+		canvas.ctx.DrawString(canvas.fitText(data.Title, float64(width)-infoX-30), infoX, infoY+40)
+	}
 
 	// Time
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
@@ -795,10 +812,10 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 	minutes := int(duration.Minutes()) % 60
 	timeStr := fmt.Sprintf("%s ~ %s (共%d小时%d分钟)",
 		data.StartTime.Format("15:04"), data.EndTime.Format("15:04"), hours, minutes)
-	canvas.DrawText(timeStr, infoX, infoY+75)
+	canvas.ctx.DrawString(timeStr, infoX, infoY+75)
 
 	// 2. 统计数据卡片
-	statsY := headerH + 20
+	statsY := float64(headerH + gap)
 	// statsH already defined in height calculation
 	canvas.DrawCard(theme.CardMargin, statsY, float64(width)-theme.CardMargin*2, statsH)
 
@@ -808,108 +825,66 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 		label string
 		value string
 		color string
-		icon  string // Emoji
 	}{
-		{"弹幕总数", fmt.Sprintf("%d", data.DanmakuCount), "#29B6F6", "💬"},
-		{"礼物收益", fmt.Sprintf("%.0f", data.GiftValue), "#FFCA28", "🎁"},
-		{"SC营收", fmt.Sprintf("%.0f", data.SCValue), "#FF7043", "¥"},
-		{"大航海", fmt.Sprintf("%d", sumGuards(data.GuardCount)), "#AB47BC", "⚓"},
+		{"弹幕总数", fmt.Sprintf("%d", data.DanmakuCount), "#1372A1"},
+		{"礼物金额（元）", fmt.Sprintf("%.2f", data.GiftValue), "#925807"},
+		{"醒目留言（元）", fmt.Sprintf("%.2f", data.SCValue), "#B44527"},
+		{"大航海", fmt.Sprintf("%d", sumGuards(data.GuardCount)), "#843694"},
 	}
 
 	for i, item := range statsItems {
 		x := theme.CardMargin + colW*float64(i) + colW/2
 
-		// Icon (Emoji font disabled for crash, using text/color block)
-		// canvas.LoadEmbeddedFontToCanvas(assets.FontEmoji)
-		// canvas.DrawTextCentered(item.icon, x, statsY+40)
-
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(40)
 		canvas.ctx.SetColor(hexColor(item.color))
-		canvas.DrawTextCentered(item.value, x, statsY+60)
+		canvas.ctx.DrawStringAnchored(item.value, x, statsY+54, 0.5, 0.5)
 
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(18)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		canvas.DrawTextCentered(item.label, x, statsY+95)
+		canvas.ctx.DrawStringAnchored(item.label, x, statsY+95, 0.5, 0.5)
 	}
 
-	// 3. 排行榜区域 (左右分栏)
-	rankY := statsY + statsH + 20
-	// rankH already defined in height calculation
+	rankY := statsY + statsH + gap
 	halfW := (float64(width) - theme.CardMargin*3) / 2
+	drawReportRank(canvas, theme.CardMargin, rankY, halfW, rankH, "弹幕榜", data.DanmakuRank, false)
+	drawReportRank(canvas, theme.CardMargin*2+halfW, rankY, halfW, rankH, "礼物榜", data.GiftRank, true)
 
-	// Box 1: Danmaku
-	canvas.DrawCard(theme.CardMargin, rankY, halfW, rankH)
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(24)
-	canvas.ctx.SetColor(theme.TextColor)
-	canvas.DrawText("🏆 弹幕榜 Top 5", theme.CardMargin+20, rankY+40)
-
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(20)
-	for i, item := range data.DanmakuRank {
-		if i >= 5 {
-			break
+	currentY := rankY + rankH + gap
+	if guardH > 0 {
+		cardW := float64(width) - theme.CardMargin*2
+		canvas.DrawCard(theme.CardMargin, currentY, cardW, guardH)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+		canvas.SetFontSize(24)
+		canvas.DrawText("大航海开通记录", theme.CardMargin+20, currentY+38)
+		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+		canvas.SetFontSize(18)
+		for i, item := range data.GuardList {
+			x := theme.CardMargin + 20 + float64(i%2)*(cardW/2)
+			y := currentY + 72 + float64(i/2)*40
+			level := map[int]string{1: "总督", 2: "提督", 3: "舰长"}[item.GuardLevel]
+			if level == "" {
+				level = "大航海"
+			}
+			details := fmt.Sprintf("%s · %d 月", level, item.Num)
+			canvas.DrawText(canvas.fitText(item.Name, cardW/2-40-canvas.MeasureStringWidth(details)-16), x, y)
+			canvas.DrawSecondaryText(details, x+cardW/2-40-canvas.MeasureStringWidth(details), y)
 		}
-		y := rankY + 80 + float64(i)*60
-
-		// Rank Num
-		canvas.ctx.SetColor(hexColor(getRankColor(i)))
-		canvas.DrawText(fmt.Sprintf("%d", i+1), theme.CardMargin+20, y)
-
-		// Name
-		canvas.ctx.SetColor(theme.TextColor)
-		canvas.DrawText(item.Name, theme.CardMargin+50, y)
-
-		// Value
-		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		valStr := fmt.Sprintf("%v", item.Value)
-		canvas.DrawSecondaryText(valStr, theme.CardMargin+halfW-20-canvas.MeasureStringWidth(valStr), y)
+		currentY += guardH + gap
 	}
-
-	// Box 2: Gift
-	box2X := theme.CardMargin + halfW + theme.CardMargin
-	canvas.DrawCard(box2X, rankY, halfW, rankH)
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-	canvas.SetFontSize(24)
-	canvas.ctx.SetColor(theme.TextColor)
-	canvas.DrawText("💰 礼物榜 Top 5", box2X+20, rankY+40)
-
-	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
-	canvas.SetFontSize(20)
-	for i, item := range data.GiftRank {
-		if i >= 5 {
-			break
-		}
-		y := rankY + 80 + float64(i)*60
-
-		canvas.ctx.SetColor(hexColor(getRankColor(i)))
-		canvas.DrawText(fmt.Sprintf("%d", i+1), box2X+20, y)
-
-		canvas.ctx.SetColor(theme.TextColor)
-		canvas.DrawText(item.Name, box2X+50, y)
-
-		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		valStr := fmt.Sprintf("¥%v", item.Value)
-		canvas.DrawSecondaryText(valStr, box2X+halfW-20-canvas.MeasureStringWidth(valStr), y)
-	}
-
-	// 4. 词云区域
-	currentY := rankY + rankH + 20
 	if len(data.WordCloudImg) > 0 {
-		wordCloudH := 500.0
 		canvas.DrawCard(theme.CardMargin, currentY, float64(width)-theme.CardMargin*2, wordCloudH)
 
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 		canvas.SetFontSize(24)
 		canvas.ctx.SetColor(theme.TextColor)
-		canvas.DrawText("💬 弹幕热词", theme.CardMargin+20, currentY+40)
+		canvas.DrawText("弹幕热词", theme.CardMargin+20, currentY+40)
 
 		if img, err := png.Decode(bytes.NewReader(data.WordCloudImg)); err == nil {
 			wcW := float64(img.Bounds().Dx())
 			wcH := float64(img.Bounds().Dy())
-			targetH := wordCloudH - 60
+			targetH := float64(wordCloudH - 60)
 			scale := targetH / wcH
 			if wcW*scale > float64(width)-40 {
 				scale = (float64(width) - 40) / wcW
@@ -923,66 +898,58 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 		currentY += wordCloudH + 20
 	}
 
-	// 5. 互动曲线图区域（如果有数据）
-	chartCfg := DefaultChartConfig
-	chartCfg.Width = width - int(theme.CardMargin*2) - 40
-	chartCfg.Height = 200
+	chartCfg := *DefaultChartConfig
+	cardW := float64(width) - theme.CardMargin*2
+	chartCfg.Width = int(cardW) - 40 - chartMarginLeft - chartMarginRight
+	chartCfg.Height = chartH - 70 - chartMarginTop - chartMarginBottom
 
-	diagramData := []struct {
-		title string
-		data  *TimeSeriesData
-		color string
-	}{
-		{"📈 弹幕互动曲线", data.DanmakuDiagram, "#FB7299"},
-		{"🎁 礼物互动曲线", data.GiftDiagram, "#FFB74D"},
-		{"💎 SC互动曲线", data.SCDiagram, "#64B5F6"},
-	}
-
-	for _, diagram := range diagramData {
-		if diagram.data != nil && len(diagram.data.Points) > 0 {
-			chartH := float64(chartCfg.Height) + 80
-			// 注意：我们不能动态扩展画布，所以这里只是预估位置
-			// 如果 currentY + chartH 超出画布高度，图表可能会被裁剪
-			// 实际生产中需要预先计算总高度或使用动态画布
-
-			canvas.DrawCard(theme.CardMargin, currentY, float64(width)-theme.CardMargin*2, chartH)
-
-			_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
-			canvas.SetFontSize(20)
-			canvas.ctx.SetColor(theme.TextColor)
-			canvas.DrawText(diagram.title, theme.CardMargin+20, currentY+35)
-
-			// 绘制图表
-			cfg := *chartCfg
-			cfg.LineColor = hexColor(diagram.color)
-			cfg.FillColor = hexColorWithAlpha(diagram.color, 80)
-
-			if chartBytes, err := DrawLineChart(diagram.data, &cfg, theme); err == nil {
-				if chartImg, err := png.Decode(bytes.NewReader(chartBytes)); err == nil {
-					chartX := theme.CardMargin + 20
-					chartY := currentY + 50
-					canvas.DrawImageFit(chartImg, chartX, chartY, float64(cfg.Width), float64(cfg.Height))
-				}
-			}
-
-			currentY += chartH + 20
+	for _, diagram := range diagrams {
+		if diagram.data == nil || len(diagram.data.Points) == 0 {
+			continue
 		}
+
+		chartCfg.LineColor = hexColor(diagram.color)
+		chartCfg.FillColor = hexColorWithAlpha(diagram.color, 60)
+		chartBytes, err := DrawLineChart(diagram.data, &chartCfg, theme)
+		if err == nil {
+			canvas.DrawCard(theme.CardMargin, currentY, cardW, chartH)
+			_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+			canvas.SetFontSize(22)
+			canvas.DrawText(diagram.title, theme.CardMargin+20, currentY+34)
+			if chartImg, err := png.Decode(bytes.NewReader(chartBytes)); err == nil {
+				canvas.DrawImage(chartImg, theme.CardMargin+20, currentY+48)
+			}
+		}
+		currentY += chartH + gap
 	}
 
 	return encodePNG(canvas.Image())
 }
 
-// Helper for Rank Colors
-func getRankColor(i int) string {
-	switch i {
-	case 0:
-		return "#FFD700" // Gold
-	case 1:
-		return "#C0C0C0" // Silver
-	case 2:
-		return "#CD7F32" // Bronze
-	default:
-		return "#999999"
+func drawReportRank(canvas *Canvas, x, y, width, height float64, title string, items []RankItem, gift bool) {
+	canvas.DrawCard(x, y, width, height)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
+	canvas.SetFontSize(24)
+	canvas.DrawText(title, x+20, y+38)
+	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
+	canvas.SetFontSize(19)
+	if len(items) == 0 {
+		canvas.DrawSecondaryText("暂无记录", x+20, y+76)
+	}
+	for i, item := range items[:min(5, len(items))] {
+		rowY := y + 76 + float64(i)*42
+		value := fmt.Sprint(item.Value)
+		if gift {
+			if amount, ok := item.Value.(float64); ok {
+				value = fmt.Sprintf("%.2f", amount)
+			}
+			value = "¥" + value
+		}
+		valueX := x + width - 20 - canvas.MeasureStringWidth(value)
+		nameX := x + 50
+		canvas.DrawSecondaryText(fmt.Sprint(i+1), x+20, rowY)
+		canvas.DrawText(canvas.fitText(item.Name, valueX-nameX-16), nameX, rowY)
+		canvas.DrawSecondaryText(value, valueX, rowY)
 	}
 }
 
@@ -1002,10 +969,10 @@ func sumGuards(guards map[int]int) int {
 }
 
 // BuildRankFromMap 从 map 构建排行榜
-func BuildRankFromMap(data map[int64]int, names map[int64]string, limit int) []RankItem {
+func BuildRankFromMap[T int | float64](data map[int64]T, names map[int64]string, limit int) []RankItem {
 	type kv struct {
 		Key   int64
-		Value int
+		Value T
 	}
 
 	var items []kv
@@ -1014,6 +981,9 @@ func BuildRankFromMap(data map[int64]int, names map[int64]string, limit int) []R
 	}
 
 	sort.Slice(items, func(i, j int) bool {
+		if items[i].Value == items[j].Value {
+			return items[i].Key < items[j].Key
+		}
 		return items[i].Value > items[j].Value
 	})
 

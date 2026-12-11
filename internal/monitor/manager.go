@@ -136,6 +136,11 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 		}
 		monitor.mu.Lock()
 		monitor.RoomID = roomInfo.RoomID
+		monitor.title = roomInfo.Title
+		if roomInfo.LiveStatus == 1 && !monitor.isLive {
+			monitor.stats.Reset()
+			monitor.stats.StartTime = time.Now().Unix()
+		}
 		monitor.isLive = roomInfo.LiveStatus == 1
 		monitor.mu.Unlock()
 

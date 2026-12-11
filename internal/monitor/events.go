@@ -14,6 +14,9 @@ func (m *Manager) handleDanmaku(monitor *RoomMonitor, event *danmaku.DanmakuEven
 
 	monitor.stats.DanmakuCount++
 	monitor.stats.DanmakuUsers[event.UID]++
+	if event.Uname != "" {
+		monitor.stats.UserNames[event.UID] = event.Uname
+	}
 
 	// 记录时间点（用于互动曲线图）
 	monitor.stats.DanmakuTimes = append(monitor.stats.DanmakuTimes, TimePoint{
@@ -41,6 +44,9 @@ func (m *Manager) handleGift(monitor *RoomMonitor, event *danmaku.GiftEvent) {
 	value := event.Price * float64(event.GiftNum)
 	monitor.stats.GiftValue += value
 	monitor.stats.GiftUsers[event.UID] += value
+	if event.Uname != "" {
+		monitor.stats.UserNames[event.UID] = event.Uname
+	}
 
 	// 记录时间点（用于互动曲线图，权重=价值）
 	monitor.stats.GiftTimes = append(monitor.stats.GiftTimes, TimePoint{
@@ -89,8 +95,13 @@ func (m *Manager) handleLiveStart(monitor *RoomMonitor, event *danmaku.LiveStart
 		return
 	}
 	monitor.isLive = true
+	monitor.title = event.Title
 	monitor.stats.Reset()
-	monitor.stats.StartTime = time.Now().Unix()
+	start := event.Timestamp
+	if start.IsZero() {
+		start = time.Now()
+	}
+	monitor.stats.StartTime = start.Unix()
 	monitor.mu.Unlock()
 
 	log.Printf("开播: UID=%d, RoomID=%d", monitor.UID, monitor.RoomID)
@@ -105,9 +116,15 @@ func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEven
 	log.Printf("下播: UID=%d, RoomID=%d", monitor.UID, monitor.RoomID)
 
 	monitor.mu.Lock()
+	if monitor.stats.StartTime == 0 || monitor.stats.EndTime != 0 {
+		monitor.isLive = false
+		monitor.mu.Unlock()
+		return
+	}
 	monitor.isLive = false
 	monitor.stats.EndTime = time.Now().Unix()
 	stats := copyLiveStats(monitor.stats)
+	title := monitor.title
 	featuresLiveEnd := monitor.Features.LiveEnd
 	featuresLiveReport := monitor.Features.LiveReport
 	monitor.mu.Unlock()
@@ -120,8 +137,8 @@ func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEven
 		m.sendLiveEndNotification(monitor, event)
 	}
 
-	if featuresLiveReport && stats.DanmakuCount > 0 {
+	if featuresLiveReport && stats.hasActivity() {
 		log.Printf("正在生成直播报告: UID=%d, DanmakuCount=%d", monitor.UID, stats.DanmakuCount)
-		m.sendLiveReport(monitor, &stats)
+		m.sendLiveReport(monitor, title, &stats)
 	}
 }

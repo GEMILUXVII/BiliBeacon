@@ -48,3 +48,25 @@ func TestWrapTextPreservesShortParagraphs(t *testing.T) {
 		t.Fatalf("wrapText = %q, want %q", got, want)
 	}
 }
+
+func TestHistogramKeepsEndEventInLastBucket(t *testing.T) {
+	data := &TimeSeriesData{
+		StartTime: 100, EndTime: 125,
+		Points: []TimePoint{{99, 90}, {100, 1}, {122, 3}, {125, 12}, {126, 70}},
+	}
+	want := make([]float64, 20)
+	want[0], want[17], want[19] = 1, 3, 12
+	if got := calcHistogram(data, len(want)); !slices.Equal(got, want) {
+		t.Fatalf("histogram = %v, want %v", got, want)
+	}
+}
+
+func TestLiveReportLeavesDefaultChartDimensionsIntact(t *testing.T) {
+	want := *DefaultChartConfig
+	if _, err := DrawLiveReport(&LiveReportData{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := *DefaultChartConfig; got != want {
+		t.Fatalf("report modified global chart defaults: got %+v, want %+v", got, want)
+	}
+}

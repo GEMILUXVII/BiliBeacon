@@ -1,10 +1,17 @@
 package monitor
 
+import "maps"
+
+func (s *LiveStats) hasActivity() bool {
+	return s.DanmakuCount > 0 || len(s.GiftTimes) > 0 || s.SCCount > 0 || len(s.GuardCount) > 0
+}
+
 // newLiveStats 创建新的统计数据
 func newLiveStats() *LiveStats {
 	return &LiveStats{
 		DanmakuUsers: make(map[int64]int),
 		DanmakuTexts: make([]string, 0),
+		UserNames:    make(map[int64]string),
 		GiftUsers:    make(map[int64]float64),
 		GuardCount:   make(map[int]int),
 		GuardList:    make([]GuardInfo, 0),
@@ -21,6 +28,7 @@ func (s *LiveStats) Reset() {
 	s.DanmakuCount = 0
 	s.DanmakuUsers = make(map[int64]int)
 	s.DanmakuTexts = make([]string, 0)
+	s.UserNames = make(map[int64]string)
 	s.GiftValue = 0
 	s.GiftUsers = make(map[int64]float64)
 	s.SCCount = 0
@@ -38,6 +46,7 @@ func copyLiveStats(src *LiveStats) LiveStats {
 		StartTime:    src.StartTime,
 		EndTime:      src.EndTime,
 		DanmakuCount: src.DanmakuCount,
+		UserNames:    maps.Clone(src.UserNames),
 		GiftValue:    src.GiftValue,
 		SCCount:      src.SCCount,
 		SCValue:      src.SCValue,

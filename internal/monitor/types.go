@@ -18,6 +18,7 @@ type RoomMonitor struct {
 	conn     *danmaku.ReconnectingConnection
 	cancel   context.CancelFunc
 	isLive   bool
+	title    string
 	stats    *LiveStats
 	mu       sync.Mutex
 }
@@ -52,6 +53,7 @@ type LiveStats struct {
 	DanmakuCount int
 	DanmakuUsers map[int64]int
 	DanmakuTexts []string
+	UserNames    map[int64]string
 	GiftValue    float64
 	GiftUsers    map[int64]float64
 	SCCount      int

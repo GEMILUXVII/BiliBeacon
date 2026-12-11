@@ -48,8 +48,7 @@ func hexColor(hex string) color.Color {
 func hexColorWithAlpha(hex string, alpha uint8) color.Color {
 	c := hexColor(hex)
 	if rgba, ok := c.(color.RGBA); ok {
-		rgba.A = alpha
-		return rgba
+		return color.NRGBA{R: rgba.R, G: rgba.G, B: rgba.B, A: alpha}
 	}
 	return c
 }

@@ -9,6 +9,13 @@ import (
 	"github.com/GEMILUXVII/BiliBeacon/assets"
 )
 
+const (
+	chartMarginLeft   = 60
+	chartMarginRight  = 46
+	chartMarginTop    = 20
+	chartMarginBottom = 40
+)
+
 // TimePoint 时间点数据
 type TimePoint struct {
 	Timestamp int64   // Unix 时间戳
@@ -40,14 +47,14 @@ type ChartConfig struct {
 var DefaultChartConfig = &ChartConfig{
 	Width:       900,
 	Height:      300,
-	LineColor:   hexColor("#FB7299"),           // B站粉
-	FillColor:   color.RGBA{251, 114, 153, 80}, // 半透明粉色
+	LineColor:   hexColor("#FB7299"),            // B站粉
+	FillColor:   color.NRGBA{251, 114, 153, 80}, // 半透明粉色
 	GridColor:   hexColor("#E8E8E8"),
 	AxisColor:   hexColor("#666666"),
-	LabelColor:  hexColor("#999999"),
+	LabelColor:  hexColor("#555555"),
 	BucketCount: 20,
 	ShowGrid:    true,
-	Smooth:      true,
+	Smooth:      false,
 }
 
 // DrawLineChart 绘制折线图
@@ -65,13 +72,8 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	}
 
 	// 创建画布 (增加边距用于标签)
-	marginLeft := 60.0
-	marginRight := 30.0
-	marginTop := 20.0
-	marginBottom := 40.0
-
-	totalWidth := cfg.Width + int(marginLeft+marginRight)
-	totalHeight := cfg.Height + int(marginTop+marginBottom)
+	totalWidth := cfg.Width + chartMarginLeft + chartMarginRight
+	totalHeight := cfg.Height + chartMarginTop + chartMarginBottom
 
 	canvas := NewCanvas(totalWidth, totalHeight, theme)
 	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
@@ -83,7 +85,16 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	canvas.ctx.Clear()
 
 	// 计算直方图数据
-	bucketValues, bucketTimes := calcHistogram(data, cfg.BucketCount)
+	buckets := cfg.BucketCount
+	if buckets <= 0 {
+		buckets = DefaultChartConfig.BucketCount
+	}
+	duration := data.EndTime - data.StartTime
+	buckets = int(min(int64(buckets), duration))
+	bucketValues := calcHistogram(data, buckets)
+	if cfg.Smooth {
+		bucketValues = smoothData(bucketValues, 3)
+	}
 
 	// 找到Y轴最大值
 	maxY := 0.0
@@ -100,8 +111,8 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	yTickInterval := calcNiceTickInterval(maxY)
 	yMax := math.Ceil(maxY/yTickInterval) * yTickInterval
 
-	chartX := marginLeft
-	chartY := marginTop
+	chartX := float64(chartMarginLeft)
+	chartY := float64(chartMarginTop)
 	chartW := float64(cfg.Width)
 	chartH := float64(cfg.Height)
 
@@ -118,12 +129,6 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 			canvas.ctx.Stroke()
 		}
 
-		// 垂直网格线 (每4个分桶一条)
-		for i := 0; i <= cfg.BucketCount; i += 4 {
-			x := chartX + float64(i)/float64(cfg.BucketCount)*chartW
-			canvas.ctx.DrawLine(x, chartY, x, chartY+chartH)
-			canvas.ctx.Stroke()
-		}
 	}
 
 	// 绘制Y轴标签
@@ -138,35 +143,39 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	}
 
 	// 绘制X轴时间标签
-	canvas.SetFontSize(11)
-	numXLabels := 5
+	canvas.SetFontSize(13)
+	numXLabels := int(min(int64(5), duration))
+	timeFormat := "15:04"
+	if duration < 5*60 {
+		timeFormat = "15:04:05"
+	} else if duration >= 24*60*60 {
+		timeFormat = "01-02 15:04"
+	}
 	for i := 0; i <= numXLabels; i++ {
-		idx := i * cfg.BucketCount / numXLabels
-		if idx >= len(bucketTimes) {
-			idx = len(bucketTimes) - 1
+		x := chartX + float64(i)/float64(numXLabels)*chartW
+		if cfg.ShowGrid {
+			canvas.ctx.SetColor(cfg.GridColor)
+			canvas.ctx.DrawLine(x, chartY, x, chartY+chartH)
+			canvas.ctx.Stroke()
 		}
-		x := chartX + float64(idx)/float64(cfg.BucketCount)*chartW
-		t := time.Unix(bucketTimes[idx], 0)
-		label := t.Format("15:04")
-		canvas.ctx.DrawStringAnchored(label, x, chartY+chartH+20, 0.5, 0.5)
+		t := time.Unix(data.StartTime+int64(i)*duration/int64(numXLabels), 0)
+		canvas.ctx.SetColor(cfg.LabelColor)
+		canvas.ctx.DrawStringAnchored(t.Format(timeFormat), x, chartY+chartH+20, 0.5, 0.5)
 	}
 
-	// 应用平滑（如果启用）
-	var smoothedValues []float64
-	if cfg.Smooth && len(bucketValues) > 3 {
-		smoothedValues = smoothData(bucketValues, 3)
-	} else {
-		smoothedValues = bucketValues
+	// 每个区间画成阶梯，保留分桶的峰值和起止边界。
+	traceBuckets := func() {
+		for i, v := range bucketValues {
+			left := chartX + float64(i)/float64(buckets)*chartW
+			right := chartX + float64(i+1)/float64(buckets)*chartW
+			y := chartY + chartH - (v/yMax)*chartH
+			canvas.ctx.LineTo(left, y)
+			canvas.ctx.LineTo(right, y)
+		}
 	}
-
-	// 绘制填充区域
 	canvas.ctx.SetColor(cfg.FillColor)
 	canvas.ctx.MoveTo(chartX, chartY+chartH)
-	for i, v := range smoothedValues {
-		x := chartX + float64(i)/float64(len(smoothedValues)-1)*chartW
-		y := chartY + chartH - (v/yMax)*chartH
-		canvas.ctx.LineTo(x, y)
-	}
+	traceBuckets()
 	canvas.ctx.LineTo(chartX+chartW, chartY+chartH)
 	canvas.ctx.ClosePath()
 	canvas.ctx.Fill()
@@ -174,15 +183,8 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	// 绘制折线
 	canvas.ctx.SetColor(cfg.LineColor)
 	canvas.ctx.SetLineWidth(2.5)
-	for i, v := range smoothedValues {
-		x := chartX + float64(i)/float64(len(smoothedValues)-1)*chartW
-		y := chartY + chartH - (v/yMax)*chartH
-		if i == 0 {
-			canvas.ctx.MoveTo(x, y)
-		} else {
-			canvas.ctx.LineTo(x, y)
-		}
-	}
+	canvas.ctx.MoveTo(chartX, chartY+chartH-(bucketValues[0]/yMax)*chartH)
+	traceBuckets()
 	canvas.ctx.Stroke()
 
 	// 绘制坐标轴
@@ -199,41 +201,20 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 }
 
 // calcHistogram 将时间点聚合为直方图数据
-func calcHistogram(data *TimeSeriesData, buckets int) ([]float64, []int64) {
-	if buckets <= 0 {
-		buckets = 20
-	}
-
+func calcHistogram(data *TimeSeriesData, buckets int) []float64 {
 	duration := data.EndTime - data.StartTime
-	bucketDuration := duration / int64(buckets)
-	if bucketDuration <= 0 {
-		bucketDuration = 1
-	}
-
-	values := make([]float64, buckets+1)
-	times := make([]int64, buckets+1)
-
-	// 初始化时间标签
-	for i := 0; i <= buckets; i++ {
-		times[i] = data.StartTime + int64(i)*bucketDuration
-	}
+	values := make([]float64, buckets)
 
 	// 聚合数据
 	for _, pt := range data.Points {
 		if pt.Timestamp < data.StartTime || pt.Timestamp > data.EndTime {
 			continue
 		}
-		idx := int((pt.Timestamp - data.StartTime) / bucketDuration)
-		if idx >= buckets {
-			idx = buckets - 1
-		}
-		if idx < 0 {
-			idx = 0
-		}
+		idx := min(int((pt.Timestamp-data.StartTime)*int64(buckets)/duration), buckets-1)
 		values[idx] += pt.Weight
 	}
 
-	return values, times
+	return values
 }
 
 // smoothData 使用简单移动平均平滑数据
@@ -297,7 +278,7 @@ func formatAxisLabel(val float64) string {
 	} else if val == float64(int(val)) {
 		return fmt.Sprintf("%d", int(val))
 	}
-	return fmt.Sprintf("%.1f", val)
+	return fmt.Sprintf("%.3g", val)
 }
 
 // DrawInteractionChart 绘制互动曲线图 (便捷函数)

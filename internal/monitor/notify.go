@@ -30,6 +30,11 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 			}
 		}
 	}
+	if title != "" {
+		monitor.mu.Lock()
+		monitor.title = title
+		monitor.mu.Unlock()
+	}
 
 	// 生成开播卡片
 	cardData := &draw.LiveCardData{
@@ -91,7 +96,7 @@ func (m *Manager) sendLiveEndNotification(monitor *RoomMonitor, event *danmaku.L
 }
 
 // sendLiveReport 发送直播报告
-func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
+func (m *Manager) sendLiveReport(monitor *RoomMonitor, title string, stats *LiveStats) {
 	duration := time.Duration(stats.EndTime-stats.StartTime) * time.Second
 	hours := int(duration.Hours())
 	minutes := int(duration.Minutes()) % 60
@@ -112,7 +117,7 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 		faceURL = userInfo.Face
 	}
 
-	danmakuRank := draw.BuildRankFromMap(stats.DanmakuUsers, nil, 5)
+	danmakuRank := draw.BuildRankFromMap(stats.DanmakuUsers, stats.UserNames, 5)
 
 	// 转换大航海列表
 	guardList := convertToGuardListItems(stats.GuardList)
@@ -122,11 +127,13 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, stats *LiveStats) {
 		Name:         monitor.Name,
 		FaceURL:      faceURL,
 		RoomID:       monitor.RoomID,
+		Title:        title,
 		StartTime:    time.Unix(stats.StartTime, 0),
 		EndTime:      time.Unix(stats.EndTime, 0),
 		DanmakuCount: stats.DanmakuCount,
 		DanmakuRank:  danmakuRank,
 		GiftValue:    stats.GiftValue,
+		GiftRank:     draw.BuildRankFromMap(stats.GiftUsers, stats.UserNames, 5),
 		SCCount:      stats.SCCount,
 		SCValue:      stats.SCValue,
 		GuardCount:   stats.GuardCount,
