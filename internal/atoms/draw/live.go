@@ -145,7 +145,7 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.Fill()
 
 	// 房间号文字
-	canvas.ctx.SetColor(color.White)
+	canvas.ctx.SetColor(hexColor("#154258"))
 	canvas.ctx.DrawStringAnchored(roomText, rightBadgeX+rightBadgeW/2, rightBadgeY+badgeHeight/2, 0.5, 0.35)
 
 	// 5. 头像区域 - 垂直居中于 avatarAreaH
@@ -183,18 +183,16 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	if title == "" {
 		title = data.Name + " 开播了"
 	}
-	if len([]rune(title)) > 22 {
-		title = string([]rune(title)[:22]) + "..."
-	}
 	titleY := textStartY + 26 // 基线位置
-	canvas.ctx.DrawString(title, textX, titleY)
+	textW = cardX + cardW - cardPadding - textX
+	canvas.ctx.DrawString(canvas.fitText(title, textW), textX, titleY)
 
 	// 主播名+时间
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(16)
 	canvas.ctx.SetColor(theme.SecondaryTextColor)
 	infoText := fmt.Sprintf("%s  %s", data.Name, data.StartTime.Format("2006年01月02日 15:04:05"))
-	canvas.ctx.DrawString(infoText, textX, titleY+26)
+	canvas.ctx.DrawString(canvas.fitText(infoText, textW), textX, titleY+26)
 
 	// 6. 封面区域 (全宽，底部圆角)
 	coverImg := loadCoverImage(data.CoverURL)
@@ -214,7 +212,8 @@ func DrawLiveStartCard(data *LiveCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.ClosePath()
 	canvas.ctx.Clip()
 
-	canvas.DrawImageCover(coverImg, coverX, coverY, coverW, actualCoverH)
+	canvas.drawImageCover(coverImg, coverX, coverY, coverW, actualCoverH)
+	canvas.ctx.ResetClip()
 	canvas.ctx.Pop()
 
 	return encodePNG(canvas.Image())
@@ -339,7 +338,7 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.DrawRoundedRectangle(rightBadgeX, rightBadgeY, rightBadgeW, badgeHeight, badgeArc)
 	canvas.ctx.Fill()
 
-	canvas.ctx.SetColor(color.White)
+	canvas.ctx.SetColor(hexColor("#154258"))
 	canvas.ctx.DrawStringAnchored(roomText, rightBadgeX+rightBadgeW/2, rightBadgeY+badgeHeight/2, 0.5, 0.35)
 
 	// 5. 头像区域 - 垂直居中于 avatarAreaH
@@ -367,11 +366,8 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.SetColor(theme.TextColor)
 
 	title := data.Name + " 的直播已结束"
-	if len([]rune(title)) > 22 {
-		title = string([]rune(title)[:22]) + "..."
-	}
 	titleY := textStartY + 26
-	canvas.ctx.DrawString(title, textX, titleY)
+	canvas.ctx.DrawString(canvas.fitText(title, cardX+cardW-cardPadding-textX), textX, titleY)
 
 	// 时长信息
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
@@ -400,13 +396,14 @@ func DrawLiveEndCard(data *LiveEndCardData, theme *Theme) ([]byte, error) {
 	canvas.ctx.ClosePath()
 	canvas.ctx.Clip()
 
-	canvas.DrawImageCover(coverImg, coverX, coverY, coverW, actualCoverH)
+	canvas.drawImageCover(coverImg, coverX, coverY, coverW, actualCoverH)
 
 	// 添加半透明暗色遮罩表示已结束
 	canvas.ctx.SetRGBA(0, 0, 0, 0.3)
 	canvas.ctx.DrawRectangle(coverX, coverY, coverW, actualCoverH)
 	canvas.ctx.Fill()
 
+	canvas.ctx.ResetClip()
 	canvas.ctx.Pop()
 
 	// 7. 封面中央显示 "已结束" 文字

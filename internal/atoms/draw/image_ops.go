@@ -82,17 +82,15 @@ func (c *Canvas) DrawImageWithShadow(img image.Image, x, y, w, h, radius, shadow
 	c.ctx.DrawRoundedRectangle(x+shadowOffsetY/2, y+shadowOffsetY, w, h, radius)
 	c.ctx.Fill()
 
-	c.ctx.Push()
-	c.ctx.DrawRoundedRectangle(x, y, w, h, radius)
-	c.ctx.Clip()
-
-	c.DrawImageCover(img, x, y, w, h)
-
-	c.ctx.Pop()
+	c.DrawImageWithRoundedCorners(img, x, y, w, h, radius, true, true, true, true)
 }
 
 // DrawImageCover 在指定区域内绘制图片 (Cover模式)
 func (c *Canvas) DrawImageCover(img image.Image, x, y, w, h float64) {
+	c.DrawImageWithRoundedCorners(img, x, y, w, h, 0, false, false, false, false)
+}
+
+func (c *Canvas) drawImageCover(img image.Image, x, y, w, h float64) {
 	bounds := img.Bounds()
 	cw, ch := float64(bounds.Dx()), float64(bounds.Dy())
 
@@ -161,8 +159,10 @@ func (c *Canvas) DrawImageWithRoundedCorners(img image.Image, x, y, w, h, radius
 	c.ctx.Clip()
 
 	// 绘制图片 (Cover模式)
-	c.DrawImageCover(img, x, y, w, h)
+	c.drawImageCover(img, x, y, w, h)
 
+	// gg.Push/Pop 不保存剪裁区域。
+	c.ctx.ResetClip()
 	c.ctx.Pop()
 }
 

@@ -88,6 +88,7 @@ func (c *Canvas) DrawCardPremium(x, y, w, h float64, showTopBar bool) {
 			hexColor("#fb7299"),
 			hexColor("#1fa2ff"),
 		})
+		c.ctx.ResetClip()
 		c.ctx.Pop()
 	}
 

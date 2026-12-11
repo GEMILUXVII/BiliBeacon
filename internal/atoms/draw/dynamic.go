@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/GEMILUXVII/BiliBeacon/assets"
@@ -644,29 +645,13 @@ func wrapText(text string, maxChars int) []string {
 	}
 
 	var lines []string
-	runes := []rune(text)
-
-	for len(runes) > 0 {
-		if len(runes) <= maxChars {
-			lines = append(lines, string(runes))
-			break
+	for _, paragraph := range strings.Split(text, "\n") {
+		runes := []rune(strings.TrimSuffix(paragraph, "\r"))
+		for len(runes) > maxChars {
+			lines = append(lines, string(runes[:maxChars]))
+			runes = runes[maxChars:]
 		}
-
-		// 查找换行符
-		cutAt := maxChars
-		for i := 0; i < cutAt && i < len(runes); i++ {
-			if runes[i] == '\n' {
-				lines = append(lines, string(runes[:i]))
-				runes = runes[i+1:]
-				cutAt = -1
-				break
-			}
-		}
-
-		if cutAt > 0 {
-			lines = append(lines, string(runes[:cutAt]))
-			runes = runes[cutAt:]
-		}
+		lines = append(lines, string(runes))
 	}
 
 	return lines
