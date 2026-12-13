@@ -195,3 +195,49 @@ func (c *Canvas) DrawCircleImagePremium(img image.Image, x, y, size float64) {
 
 	c.DrawCircleImageSimple(img, x, y, size)
 }
+
+func (c *Canvas) drawRule(x1, y1, x2, y2 float64) {
+	c.ctx.SetColor(c.theme.BorderColor)
+	c.ctx.SetLineWidth(1.5)
+	c.ctx.DrawLine(x1, y1, x2, y2)
+	c.ctx.Stroke()
+}
+
+func (c *Canvas) drawSignal(x, mid float64, ink color.Color) {
+	c.ctx.SetColor(ink)
+	for i, h := range []float64{11, 23, 16, 8} {
+		c.DrawRoundedRect(x+float64(i)*6, mid-h/2, 3.5, h, 1.75, true)
+	}
+}
+
+func (c *Canvas) headerColor() color.RGBA {
+	if len(c.theme.PrimaryColors) == 0 {
+		return headerInk(hexColor("#183D40"))
+	}
+	return headerInk(c.theme.PrimaryColors[0])
+}
+
+// 细线波形仅出现在报告页眉和缺少封面的通知中。
+func (c *Canvas) drawBroadcastHeader(height float64) {
+	w := float64(c.width)
+	colors := c.theme.PrimaryColors
+	if len(colors) > 1 {
+		c.DrawTopGradientBar(0, 0, w, height, colors)
+	} else {
+		c.ctx.SetColor(c.headerColor())
+		c.ctx.DrawRectangle(0, 0, w, height)
+		c.ctx.Fill()
+	}
+	c.ctx.DrawRectangle(0, 0, w, height)
+	c.ctx.Clip()
+	defer c.ctx.ResetClip()
+	c.ctx.SetColor(hexColorWithAlpha("#94D3C3", 52))
+	c.ctx.SetLineWidth(1.35)
+	for i := range 16 {
+		t := float64(i) / 15
+		c.ctx.MoveTo(w*0.38, height+2)
+		c.ctx.CubicTo(w*0.57, height*(1.12-t*0.56), w*0.6, height*(0.36+t*0.53), w*0.78, height*(0.68+t*0.2))
+		c.ctx.CubicTo(w*0.9, height*(0.91+t*0.06), w*0.94, height*(0.39+t*0.34), w+2, height*(0.36+t*0.38))
+		c.ctx.Stroke()
+	}
+}
