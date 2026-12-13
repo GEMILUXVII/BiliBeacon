@@ -1,4 +1,6 @@
 configs/config.yaml
+configs/config.yaml.bak
+configs/.bilibeacon-*
 *.session.json
 *.session.json.*
 data/bililive.db
