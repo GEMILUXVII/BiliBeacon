@@ -132,7 +132,9 @@ type PushTarget struct {
 	// 目标类型: group, private
 	Type string `yaml:"type"`
 	// 目标 ID (群号或 QQ 号)
-	ID int64 `yaml:"id"`
+	ID int64 `yaml:"id,omitempty"`
+	// QQ 官方机器人按 AppID 分配的群标识，与普通群号不同。
+	GroupOpenID string `yaml:"group_openid,omitempty" json:"group_openid,omitempty"`
 }
 
 // FeatureConfig 功能开关

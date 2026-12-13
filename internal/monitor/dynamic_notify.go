@@ -24,10 +24,9 @@ func (s *DynamicScheduler) deliverDynamic(uid int64, targets []config.PushTarget
 	}
 	var remaining []pusher.Target
 	for _, target := range targets {
-		t := pusher.Target{Type: target.Type, ID: target.ID}
-		if !delivered[t] {
-			remaining = append(remaining, t)
-			delivered[t] = true // 同一订阅的重复目标只发送一次
+		if !delivered[target] {
+			remaining = append(remaining, target)
+			delivered[target] = true // 同一订阅的重复目标只发送一次
 		}
 	}
 

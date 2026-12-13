@@ -59,14 +59,13 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 	}
 
 	for _, target := range monitor.Targets {
-		t := pusher.Target{Type: target.Type, ID: target.ID}
 		var msgs []pusher.Message
 		if monitor.Features.AtAll && target.Type == "group" {
 			msgs = append(msgs, pusher.NewAtAllMessage())
 		}
 		msgs = append(msgs, pusher.NewImageMessage(imgBytes))
 		msgs = append(msgs, pusher.NewTextMessage(fmt.Sprintf("https://live.bilibili.com/%d", monitor.RoomID)))
-		if err := m.pusher.SendMessages(t, msgs); err != nil {
+		if err := m.pusher.SendMessages(target, msgs); err != nil {
 			log.Printf("发送开播通知失败: %v", err)
 		}
 	}
@@ -77,8 +76,7 @@ func (m *Manager) sendLiveStartText(monitor *RoomMonitor, title string) {
 	text := fmt.Sprintf("🔴 %s 开播啦！\n标题: %s\n链接: https://live.bilibili.com/%d",
 		monitor.Name, title, monitor.RoomID)
 	for _, target := range monitor.Targets {
-		t := pusher.Target{Type: target.Type, ID: target.ID}
-		if err := m.pusher.SendText(t, text); err != nil {
+		if err := m.pusher.SendText(target, text); err != nil {
 			log.Printf("发送开播文本通知失败: %v", err)
 		}
 	}
@@ -88,9 +86,8 @@ func (m *Manager) sendLiveStartText(monitor *RoomMonitor, title string) {
 func (m *Manager) sendLiveEndNotification(monitor *RoomMonitor, event *danmaku.LiveEndEvent) {
 	text := fmt.Sprintf("⚫ %s 下播了", monitor.Name)
 	for _, target := range monitor.Targets {
-		t := pusher.Target{Type: target.Type, ID: target.ID}
-		if err := m.pusher.SendText(t, text); err != nil {
-			log.Printf("发送下播通知失败: Target=%s:%d, Error=%v", target.Type, target.ID, err)
+		if err := m.pusher.SendText(target, text); err != nil {
+			log.Printf("发送下播通知失败: Target=%v, Error=%v", target, err)
 		}
 	}
 }
@@ -160,8 +157,7 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, title string, stats *Live
 	}
 
 	for _, target := range monitor.Targets {
-		t := pusher.Target{Type: target.Type, ID: target.ID}
-		if err := m.pusher.SendImage(t, imgBytes); err != nil {
+		if err := m.pusher.SendImage(target, imgBytes); err != nil {
 			log.Printf("发送直播报告图片失败: %v", err)
 		}
 	}
@@ -181,8 +177,7 @@ func (m *Manager) sendLiveReportText(monitor *RoomMonitor, stats *LiveStats, hou
 		stats.GuardCount[1], stats.GuardCount[2], stats.GuardCount[3])
 
 	for _, target := range monitor.Targets {
-		t := pusher.Target{Type: target.Type, ID: target.ID}
-		if err := m.pusher.SendText(t, text); err != nil {
+		if err := m.pusher.SendText(target, text); err != nil {
 			log.Printf("发送直播报告文本失败: %v", err)
 		}
 	}

@@ -2,6 +2,8 @@ package pusher
 
 import (
 	"encoding/base64"
+
+	"github.com/GEMILUXVII/BiliBeacon/internal/atoms/config"
 )
 
 // Message 消息结构
@@ -25,11 +27,8 @@ type Pusher interface {
 	Close() error
 }
 
-// Target 推送目标
-type Target struct {
-	Type string // group, private
-	ID   int64
-}
+// Target 保留群 OpenID 用于动态投递去重和失败重试。
+type Target = config.PushTarget
 
 // NewTextMessage 创建文本消息
 func NewTextMessage(text string) Message {
