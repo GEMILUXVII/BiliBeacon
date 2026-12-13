@@ -6,3 +6,4 @@ configs/cookies.txt
 .idea/
 test_output/
 cmd/test_draw/main.go
+.env

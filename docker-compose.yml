@@ -11,6 +11,9 @@ services:
       - ./configs:/app/configs
     environment:
       - TZ=Asia/Shanghai
+      # QQ 官方机器人凭证（可选，从宿主机环境传入）
+      - BILIBEACON_QQ_APP_ID
+      - BILIBEACON_QQ_APP_SECRET
       - VALKEY_ADDR=valkey:6379
       # NapCat HTTP API（通过 bot-net 网络访问）
       - NAPCAT_HTTP_URL=http://napcat:3000
