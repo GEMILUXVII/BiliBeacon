@@ -124,6 +124,62 @@ func TestCircleAvatarFillsMaskForBothOrientations(t *testing.T) {
 	}
 }
 
+func TestGalleryFillsEachRowAndLimitsImages(t *testing.T) {
+	for count := 1; count <= 12; count++ {
+		rows := galleryRows(count)
+		total := 0
+		for _, cols := range rows {
+			total += cols
+			if cols < 1 || cols > 3 || (count > 1 && cols == 1) {
+				t.Errorf("unexpected row layout for %d pictures: %v", count, rows)
+			}
+		}
+		if total != min(count, 9) {
+			t.Errorf("%d pictures laid out as %v", count, rows)
+		}
+	}
+	if got := galleryRows(3); !slices.Equal(got, []int{3}) {
+		t.Errorf("three pictures should share one row, got %v", got)
+	}
+}
+
+func TestTwoCoverArticlePaintsBothSlots(t *testing.T) {
+	c := NewCanvas(600, 300, nil)
+	// 空地址触发本地占位绘制，不依赖外部网络。
+	m := &MajorContent{Type: MajorTypeArticle, Article: &ArticleInfo{Covers: []string{"", ""}, Title: "双封面专栏"}}
+	h, err := DrawMajorContent(c, m, c.theme, 0, 0, 600, false)
+	if err != nil || h != CalcMajorContentHeight(m, 600, false) {
+		t.Fatalf("unexpected article layout (height %v, err %v)", h, err)
+	}
+	for _, x := range []int{100, 500} {
+		if _, _, _, a := c.Image().At(x, 40).RGBA(); a == 0 {
+			t.Errorf("unpainted article cover at x=%d", x)
+		}
+	}
+	if _, _, _, a := c.Image().At(300, 40).RGBA(); a != 0 {
+		t.Error("missing gutter between article covers")
+	}
+}
+
+func TestCardsAcceptEmptyTitles(t *testing.T) {
+	c := NewCanvas(600, 160, nil)
+	for _, kind := range []AdditionalType{AdditionalTypeReserve, AdditionalTypeGoods, AdditionalTypeCommon, AdditionalTypeUGC} {
+		if _, err := DrawAdditionalCard(c, &AdditionalCard{Type: kind}, c.theme, 0, 0, 600); err != nil {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	for _, m := range []MajorContent{
+		{Type: MajorTypeArchive, Archive: &ArchiveInfo{}},
+		{Type: MajorTypeArticle, Article: &ArticleInfo{}},
+		{Type: MajorTypeCommon, Common: &CommonInfo{}},
+	} {
+		h, err := DrawMajorContent(c, &m, c.theme, 0, 0, 600, true)
+		if err != nil || h != CalcMajorContentHeight(&m, 600, true) {
+			t.Errorf("%s: height %v, err %v", m.Type, h, err)
+		}
+	}
+}
+
 func TestReportOmitsUnreadableCloudAndInvalidCharts(t *testing.T) {
 	height := func(data *LiveReportData) int {
 		t.Helper()
