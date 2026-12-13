@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"math/rand"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -32,14 +33,8 @@ var DefaultWordCloudConfig = &WordCloudConfig{
 	MinFontSize: 14,
 	MaxFontSize: 72,
 	Colors: []color.Color{
-		hexColor("#00A1D6"), // B站蓝
-		hexColor("#FF6B6B"), // 红色
-		hexColor("#4ECDC4"), // 青色
-		hexColor("#45B7D1"), // 天蓝
-		hexColor("#96CEB4"), // 绿色
-		hexColor("#FFEAA7"), // 黄色
-		hexColor("#DDA0DD"), // 紫色
-		hexColor("#FF7F50"), // 珊瑚色
+		hexColor("#124D50"), hexColor("#147D76"), hexColor("#A75941"),
+		hexColor("#43677F"), hexColor("#336D68"), hexColor("#617D78"),
 	},
 }
 
@@ -57,15 +52,12 @@ func GenerateWordCloud(words []WordItem, cfg *WordCloudConfig) ([]byte, error) {
 		return nil, nil
 	}
 
-	// 限制词数量
+	// 排序后再选前 N 个词，同频时保持输出稳定。
+	words = slices.Clone(words)
+	sortWords(words)
 	if len(words) > cfg.MaxWords {
 		words = words[:cfg.MaxWords]
 	}
-
-	// 按权重排序
-	sort.Slice(words, func(i, j int) bool {
-		return words[i].Weight > words[j].Weight
-	})
 
 	// 归一化权重
 	maxWeight := words[0].Weight
@@ -133,7 +125,7 @@ func tryPlaceWord(ctx *gg.Context, text string, tw, th float64, width, height in
 			}
 
 			// 碰撞检测
-			rect := image.Rect(int(x), int(y-th), int(math.Ceil(x+tw)), int(math.Ceil(y))).Inset(-2)
+			rect := image.Rect(int(x), int(y-th), int(math.Ceil(x+tw)), int(math.Ceil(y))).Inset(-4)
 			if !collides(rect, placed) {
 				ctx.DrawString(text, x, y)
 				return append(placed, rect)
@@ -175,12 +167,17 @@ func CountWords(texts []string) []WordItem {
 		})
 	}
 
-	// 按权重排序
+	sortWords(items)
+	return items
+}
+
+func sortWords(items []WordItem) {
 	sort.Slice(items, func(i, j int) bool {
+		if items[i].Weight == items[j].Weight {
+			return items[i].Text < items[j].Text
+		}
 		return items[i].Weight > items[j].Weight
 	})
-
-	return items
 }
 
 // segmentText 简单中文分词

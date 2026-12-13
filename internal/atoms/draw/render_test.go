@@ -1,6 +1,7 @@
 package draw
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	imagedraw "image/draw"
@@ -119,5 +120,22 @@ func TestCircleAvatarFillsMaskForBothOrientations(t *testing.T) {
 		if _, _, _, a := c.Image().At(1, 1).RGBA(); a != 0 {
 			t.Errorf("avatar %v leaked outside the circle", size)
 		}
+	}
+}
+
+func TestWordCloudSelectsMostFrequentWithoutMutatingInput(t *testing.T) {
+	words := []WordItem{{"低频", 1}, {"高频", 10}}
+	before := slices.Clone(words)
+	cfg := &WordCloudConfig{MaxWords: 1}
+	got, err := GenerateWordCloud(words, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := GenerateWordCloud(before[1:], cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) || !slices.Equal(words, before) {
+		t.Error("word limit should keep the highest weight without reordering the input")
 	}
 }
