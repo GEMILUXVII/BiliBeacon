@@ -3,6 +3,7 @@
 package coordinator
 
 import (
+	"context"
 	"log"
 	"os"
 	"os/signal"
@@ -21,14 +22,17 @@ import (
 // App represents the application coordinator.
 // It manages the lifecycle of all services and handles graceful shutdown.
 type App struct {
-	cfg       *config.Config
-	store     *storage.HybridStorage
-	apiClient *api.Client
-	pusher    pusher.Pusher
-	liveMgr   *monitor.Manager
-	dynSched  *monitor.DynamicScheduler
-	server    *server.Server
-	startTime time.Time
+	cfg         *config.Config
+	session     *auth.Manager
+	stopSession context.CancelFunc
+	sessionDone chan struct{}
+	store       *storage.HybridStorage
+	apiClient   *api.Client
+	pusher      pusher.Pusher
+	liveMgr     *monitor.Manager
+	dynSched    *monitor.DynamicScheduler
+	server      *server.Server
+	startTime   time.Time
 }
 
 // NewApp creates a new application coordinator from the given configuration path.
@@ -39,16 +43,16 @@ func NewApp(configPath string, loginMode bool) (*App, error) {
 		return nil, err
 	}
 
-	// Handle login mode
-	if loginMode {
-		loginResult, err := auth.RunLogin()
-		if err != nil {
-			return nil, err
-		}
-		cfg.Account.SESSDATA = loginResult.SESSDATA
-		cfg.Account.BiliJct = loginResult.BiliJct
-		log.Println("登录成功，正在启动服务...")
+	session, err := auth.Open(configPath, auth.Cookies{
+		SESSDATA: cfg.Account.SESSDATA, BiliJct: cfg.Account.BiliJct,
+		Buvid3: cfg.Account.Buvid3, Buvid4: cfg.Account.Buvid4,
+	}, loginMode)
+	if err != nil {
+		return nil, err
 	}
+	cookies := session.Cookies()
+	cfg.Account.SESSDATA, cfg.Account.BiliJct = cookies.SESSDATA, cookies.BiliJct
+	cfg.Account.Buvid3, cfg.Account.Buvid4 = cookies.Buvid3, cookies.Buvid4
 
 	// Validate configuration
 	if err := cfg.Validate(); err != nil {
@@ -57,6 +61,7 @@ func NewApp(configPath string, loginMode bool) (*App, error) {
 
 	return &App{
 		cfg:       cfg,
+		session:   session,
 		startTime: time.Now(),
 	}, nil
 }
@@ -80,12 +85,7 @@ func (a *App) Initialize() error {
 	a.store = store
 
 	// Create API client
-	a.apiClient = api.NewClient(
-		a.cfg.Account.SESSDATA,
-		a.cfg.Account.BiliJct,
-		a.cfg.Account.Buvid3,
-		a.cfg.Account.Buvid4,
-	)
+	a.apiClient = api.NewClient(a.session)
 
 	// Create pusher
 	a.pusher = a.createPusher()
@@ -107,6 +107,15 @@ func (a *App) Initialize() error {
 
 // Run starts all services and blocks until shutdown signal is received.
 func (a *App) Run() error {
+	ctx, cancel := context.WithCancel(context.Background())
+	a.stopSession = cancel
+	defer cancel()
+	a.sessionDone = make(chan struct{})
+	go func() {
+		defer close(a.sessionDone)
+		a.session.Run(ctx)
+	}()
+
 	// Start HTTP server
 	if a.server != nil {
 		if err := a.server.Start(); err != nil {
@@ -139,6 +148,10 @@ func (a *App) Run() error {
 // Shutdown performs graceful shutdown of all services.
 func (a *App) Shutdown() {
 	log.Println("正在关闭...")
+	if a.stopSession != nil {
+		a.stopSession()
+		<-a.sessionDone
+	}
 
 	if a.dynSched != nil {
 		a.dynSched.Stop()

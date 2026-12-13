@@ -1,4 +1,6 @@
 configs/config.yaml
+*.session.json
+*.session.json.*
 data/bililive.db
 bilibeacon.exe
 configs/cookies.txt

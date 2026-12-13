@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B 站扫码登录 · BiliBeacon</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f6f6;color:#182e34;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{display:grid;min-height:100svh;place-content:center;padding:24px 16px}
+header,footer{display:flex;align-items:center;gap:9px}
+header{margin:0 4px 18px;font-size:20px;letter-spacing:-.5px;font-weight:700}
+header svg{width:32px;height:32px}
+header span{margin-left:auto;font-size:12px;font-weight:500;letter-spacing:0;color:#52716e}
+article{width:min(390px,100%);padding:32px clamp(18px,6vw,48px);background:white;border:1px solid #dfe8e7;border-radius:22px;text-align:center;box-shadow:0 14px 40px #234c490a}
+h1{font-size:24px;letter-spacing:.02em;margin:0}
+p,footer{color:#577073;font-size:14px}
+p{margin:6px 0 22px}
+figure{margin:0 auto;width:min(232px,100%);aspect-ratio:1;border-radius:16px;border:1px solid #d5e4e2;display:grid;place-items:center;overflow:hidden}
+img{display:block;width:100%;image-rendering:pixelated}
+strong{font-size:54px;color:#0e8279}
+output{margin:22px auto 0;display:inline-flex;align-items:center;gap:8px;background:#e9f6f1;color:#137365;border-radius:32px;padding:6px 14px;font-size:14px}
+output:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.failed output{color:#a74232;background:#fff0eb}
+.failed strong{color:#a74232}
+footer{margin-top:18px;justify-content:center;font-size:12px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#087d75"/><path d="M9 25h14m-12 0 2-12h6l2 12m-9-12h8v-3l-4-4-4 4zm-6-4 3 2m14 0 3-2m-12 9 5 2" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>BiliBeacon<span>本机登录</span></header>
+<article>
+<h1>B 站扫码登录</h1>
+<p>打开哔哩哔哩 App，使用扫一扫</p>
+<figure><img src="qr.png" alt="登录二维码"><strong hidden></strong></figure>
+<output aria-live="polite">等待扫码</output>
+</article>
+<footer>二维码仅供本人使用，请勿分享此页面或截图</footer>
+</main>
+<script nonce="{{nonce}}">
+const messages = {
+  scanned: ["已扫码", "请在手机上确认登录", "✓"],
+  verifying: ["正在校验账号", "请稍候", "…"],
+  saved: ["登录成功", "会话已保存，可以关闭此页面", "✓"],
+  failed: ["登录已结束", "请查看终端提示，重新运行 -login", "!"]
+}
+function show(state) {
+  const [title, detail, icon] = messages[state]
+  document.querySelector("img").hidden = true
+  const mark = document.querySelector("strong")
+  mark.hidden = false
+  mark.textContent = icon
+  document.querySelector("article").className = state
+  document.querySelector("output").textContent = title
+  document.querySelector("p").textContent = detail
+}
+async function check() {
+  try {
+    const result = await fetch("status", {cache:"no-store"})
+    const state = await result.text()
+    if (state !== "waiting") show(state)
+    if (state !== "saved" && state !== "failed") setTimeout(check, 1000)
+  } catch {
+    show("failed")
+  }
+}
+check()
+</script>
+</body>
+</html>

@@ -16,7 +16,7 @@ const configPath = "configs/config.yaml"
 
 func main() {
 	// Parse command line flags
-	loginMode := flag.Bool("login", false, "进入扫码登录模式")
+	loginMode := flag.Bool("login", false, "通过终端或本机网页扫码登录 B 站，保存会话并启动服务")
 	groupID := flag.Bool("qq-group-id", false, "临时监听 QQ 群 @ 消息，获取 group_openid 后退出")
 	flag.Parse()
 

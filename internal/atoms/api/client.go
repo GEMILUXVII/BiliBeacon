@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
+	"maps"
 	"net/url"
 	"sort"
 	"strconv"
@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GEMILUXVII/BiliBeacon/internal/atoms/auth"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -30,16 +31,13 @@ const (
 	LiveAPIBaseURL = "https://api.live.bilibili.com"
 
 	// User-Agent
-	UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+	UserAgent = auth.UserAgent
 )
 
 // Client Bilibili API 客户端
 type Client struct {
 	http        *resty.Client
-	sessdata    string
-	biliJct     string
-	buvid3      string
-	buvid4      string
+	session     *auth.Manager
 	wbiKey      string
 	wbiKeyExp   time.Time
 	wbiKeyMutex sync.Mutex
@@ -54,92 +52,65 @@ type Response struct {
 }
 
 // NewClient 创建新的 API 客户端
-func NewClient(sessdata, biliJct, buvid3, buvid4 string) *Client {
+func NewClient(session *auth.Manager) *Client {
 	client := resty.New()
+	// A per-client jar would keep sending stale cookies after renewal.
+	client.SetCookieJar(nil)
+	client.SetRedirectPolicy(resty.NoRedirectPolicy())
 	client.SetTimeout(10 * time.Second)
 	client.SetHeader("User-Agent", UserAgent)
 	client.SetHeader("Referer", "https://space.bilibili.com")
 	client.SetHeader("Origin", "https://space.bilibili.com")
 
-	// 设置 Cookie
-	if sessdata != "" {
-		client.SetCookie(&http.Cookie{Name: "SESSDATA", Value: sessdata, Domain: ".bilibili.com"})
-	}
-	if biliJct != "" {
-		client.SetCookie(&http.Cookie{Name: "bili_jct", Value: biliJct, Domain: ".bilibili.com"})
-	}
-	if buvid3 != "" {
-		client.SetCookie(&http.Cookie{Name: "buvid3", Value: buvid3, Domain: ".bilibili.com"})
-	}
-	if buvid4 != "" {
-		client.SetCookie(&http.Cookie{Name: "buvid4", Value: buvid4, Domain: ".bilibili.com"})
-	}
+	return &Client{http: client, session: session}
+}
 
-	return &Client{
-		http:     client,
-		sessdata: sessdata,
-		biliJct:  biliJct,
-		buvid3:   buvid3,
-		buvid4:   buvid4,
-	}
+// DanmakuCredentials reads the latest device and cookie pair on each dial.
+func (c *Client) DanmakuCredentials() (string, string) {
+	cookies := c.session.Cookies()
+	return cookies.Buvid3, cookies.Header()
 }
 
 // Get 发送 GET 请求
 func (c *Client) Get(url string, params map[string]string) (*Response, error) {
-	return c.request("GET", url, params, false)
+	return c.get(url, params, false)
 }
 
 // GetSigned 发送带 WBI 签名的 GET 请求
 func (c *Client) GetSigned(url string, params map[string]string) (*Response, error) {
-	return c.request("GET", url, params, true)
+	return c.get(url, params, true)
 }
 
 // Post 发送 POST 请求
 func (c *Client) Post(url string, data map[string]string) (*Response, error) {
 	resp, err := c.http.R().
+		SetHeader("Cookie", c.session.Cookies().Header()).
 		SetFormData(data).
 		Post(url)
-
-	if err != nil {
-		return nil, fmt.Errorf("请求失败: %w", err)
-	}
-
-	if resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("HTTP 状态码: %d", resp.StatusCode())
-	}
-
-	var result Response
-	if err := json.Unmarshal(resp.Body(), &result); err != nil {
-		return nil, fmt.Errorf("解析响应失败: %w", err)
-	}
-
-	if result.Code != 0 {
-		return nil, fmt.Errorf("API 错误 [%d]: %s", result.Code, result.Message)
-	}
-
-	return &result, nil
+	return parseResponse(resp, err)
 }
 
-func (c *Client) request(method, urlStr string, params map[string]string, signed bool) (*Response, error) {
-	req := c.http.R()
-
-	if signed {
-		if err := c.signWbi(params); err != nil {
-			log.Printf("WBI 签名失败: %v", err)
+func (c *Client) get(endpoint string, params map[string]string, signed bool) (*Response, error) {
+	for attempt := 0; ; attempt++ {
+		query := params
+		if signed {
+			query = make(map[string]string, len(params)+2)
+			maps.Copy(query, params)
+			if err := c.signWbi(query); err != nil {
+				log.Printf("WBI 签名失败: %v", err)
+			}
 		}
+		cookies := c.session.Cookies()
+		resp, err := c.http.R().SetHeader("Cookie", cookies.Header()).SetQueryParams(query).Get(endpoint)
+		result, err := parseResponse(resp, err)
+		if attempt == 0 && err == auth.ErrLoggedOut && c.session.Recover(cookies.SESSDATA) {
+			continue
+		}
+		return result, err
 	}
+}
 
-	req.SetQueryParams(params)
-
-	var resp *resty.Response
-	var err error
-
-	if method == "GET" {
-		resp, err = req.Get(urlStr)
-	} else {
-		resp, err = req.Post(urlStr)
-	}
-
+func parseResponse(resp *resty.Response, err error) (*Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
 	}
@@ -153,6 +124,9 @@ func (c *Client) request(method, urlStr string, params map[string]string, signed
 		return nil, fmt.Errorf("解析响应失败: %w", err)
 	}
 
+	if result.Code == -101 {
+		return nil, auth.ErrLoggedOut
+	}
 	if result.Code != 0 {
 		return nil, fmt.Errorf("API 错误 [%d]: %s", result.Code, result.Message)
 	}
@@ -252,7 +226,7 @@ func getWbiKeyFilename(urlStr string) string {
 
 // HasCredential 检查是否有登录凭据
 func (c *Client) HasCredential() bool {
-	return c.sessdata != ""
+	return c.session.Cookies().SESSDATA != ""
 }
 
 // GetSelfUID 获取当前登录用户的 UID (均未登录则返回 0)
@@ -268,11 +242,15 @@ func (c *Client) GetSelfUID() (int64, error) {
 	}
 
 	var result struct {
-		Mid int64 `json:"mid"`
+		Mid     int64 `json:"mid"`
+		IsLogin bool  `json:"isLogin"`
 	}
 	if err := json.Unmarshal(resp.Data, &result); err != nil {
 		return 0, fmt.Errorf("解析用户信息失败: %w", err)
 	}
 
+	if !result.IsLogin || result.Mid <= 0 {
+		return 0, auth.ErrLoggedOut
+	}
 	return result.Mid, nil
 }

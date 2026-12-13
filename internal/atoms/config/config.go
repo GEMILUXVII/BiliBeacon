@@ -218,7 +218,7 @@ func (c *Config) Validate() error {
 	var errs []string
 
 	if c.Account.SESSDATA == "" || c.Account.BiliJct == "" || c.Account.Buvid3 == "" || c.Account.Buvid4 == "" {
-		errs = append(errs, "account.sessdata/bili_jct/buvid3/buvid4 不能为空")
+		errs = append(errs, "请使用 -login 扫码登录，或填全 account.sessdata/bili_jct/buvid3/buvid4")
 	}
 
 	switch c.Push.Type {
