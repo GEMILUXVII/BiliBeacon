@@ -64,7 +64,7 @@ subscriptions: []
 	if s.addr != "127.0.0.1:8123" {
 		t.Fatal("editor not limited to loopback by default")
 	}
-	for _, asset := range []string{"/", "/console.js", "/console.css"} {
+	for _, asset := range []string{"/", "/console.js", "/console.css", "/horizon.js"} {
 		send("GET", asset, "", "", 200)
 	}
 	send("GET", api+"?api_key=test-only", "", "", 401)

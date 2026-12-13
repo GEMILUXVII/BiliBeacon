@@ -15,7 +15,7 @@ function element(tag, text, style) {
 }
 function message(text, error = false) {
   $("message").textContent = text
-  $("message").className = error ? "error" : ""
+  $("message").className = error ? "error" : $("review").disabled ? "" : "dirty"
 }
 async function api(path, data) {
   const options = {headers:{"X-API-Key":key}, cache:"no-store", redirect:"error"}
@@ -50,15 +50,15 @@ function updateBar() {
 function list() {
   const query = $("search").value.toLowerCase().trim()
   $("list").replaceChildren()
-  for (const item of draft) {
+  for (const [index,item] of draft.entries()) {
     if (item !== selected && !(item.name + " " + item.uid).toLowerCase().includes(query)) continue
     const button = element("button", undefined, "person")
     const info = element("span")
     info.append(element("b",label(item)),element("small",item.uid ? "UID " + item.uid : "等待填写 UID"))
     button.setAttribute("aria-pressed", String(item === selected))
-    const avatar = element("span", Array.from(item.name.trim())[0] || "#", "avatar")
-    avatar.setAttribute("aria-hidden", "true")
-    button.append(avatar,info)
+    const number = element("span", String(index+1).padStart(2, "0"), "index")
+    number.setAttribute("aria-hidden", "true")
+    button.append(number,info)
     if (changed(item)) button.append(element("span",undefined,"pending"))
     button.onclick = () => { selected = item; render() }
     $("list").append(button)
@@ -70,7 +70,7 @@ function showStatus() {
   if (!selected) return
   const room = rooms.get(selected.uid)
   const f = selected.features
-  $("live").className = "pill"
+  $("live").className = ""
   if (!original.has(selected.uid)) $("live").textContent = "待添加"
   else if (!f.live_start && !f.live_end && !f.live_report) $("live").textContent = f.dynamic ? "仅动态" : "通知已关闭"
   else if (!room?.connected) $("live").textContent = "直播未连接"
@@ -118,7 +118,7 @@ function targets() {
     input.value = target[field] || ""
     if (!official) input.inputMode = "numeric"
     input.oninput = () => { target[field] = input.value.trim(); onEdit() }
-    const remove = element("button","×","plain")
+    const remove = element("button","×")
     remove.setAttribute("aria-label","移除目标 " + (index+1))
     remove.onclick = () => { selected.targets.splice(index,1); targets(); onEdit() }
     row.append(input,remove)
@@ -130,19 +130,22 @@ function render() {
   $("blank").hidden = Boolean(selected)
   $("editor").hidden = !selected
   onEdit()
-  if (!selected) return
+  if (!selected) {
+    $("blank").querySelector("h2").textContent = $("search").value.trim() ? "没有匹配的主播" : "暂无订阅"
+    return
+  }
   $("uid").value = selected.uid
   $("uid").disabled = saved.some(item => item.uid === selected.uid) && !newItems.has(selected)
   $("name").value = selected.name
   $("adapter").textContent = adapters[adapter]
   $("features").replaceChildren()
   for (const [id,text] of Object.entries(features)) {
-    const control = element("label",text,"switch")
+    const control = element("label",text,"choice")
     const input = element("input")
     input.type = "checkbox"
     input.checked = selected.features[id]
     input.onchange = () => { selected.features[id] = input.checked; onEdit() }
-    control.append(input)
+    control.prepend(input)
     $("features").append(control)
   }
   targets()
@@ -160,9 +163,18 @@ function load(data) {
   render()
   status()
 }
+function revealKey(visible) {
+  $("key").type = visible ? "text" : "password"
+  const title = visible ? "隐藏密钥" : "显示密钥"
+  $("reveal").title = title
+  $("reveal").setAttribute("aria-label",title)
+}
+$("reveal").onclick = () => revealKey($("key").type === "password")
 $("unlock").onsubmit = async e => {
   e.preventDefault()
-  const button = $("unlock").querySelector("button")
+  const button = $("unlock").querySelector("button[type=submit]")
+  if (button.disabled) return
+  revealKey(false)
   button.disabled = true
   $("gateError").textContent = ""
   key = $("key").value
@@ -170,7 +182,8 @@ $("unlock").onsubmit = async e => {
     load(await api("subscriptions"))
     $("key").value = ""
     $("gate").hidden = true
-    $("desk").hidden = $("session").hidden = false
+    document.body.classList.remove("locked")
+    $("desk").hidden = $("session").hidden = $("heading").hidden = false
     timer = setInterval(status,30000)
   } catch (err) {
     key = ""
@@ -178,6 +191,7 @@ $("unlock").onsubmit = async e => {
   } finally { button.disabled = false }
 }
 $("lock").onclick = () => {
+  if (saving) return
   if (diff().length && !confirm("放弃未保存的更改并锁定？")) return
   key = ""
   clearInterval(timer)
@@ -190,7 +204,6 @@ $("search").oninput = () => {
     selected = draft.find(i => (i.name + " " + i.uid).toLowerCase().includes(q))
   } else if (!q && !selected) selected = draft[0]
   render()
-  $("blank").querySelector("h2").textContent = q ? "没有匹配的主播" : "暂无订阅"
 }
 $("add").onclick = () => {
   $("search").value = ""
@@ -232,6 +245,7 @@ function invalid(item,reason) {
   $("search").value = ""
   render()
   message(reason,true)
+  $("message").scrollIntoView({block:"nearest"})
 }
 function describe(item) {
   const notifications = Object.keys(features).filter(k=>item.features[k]).map(k=>features[k]).join("、")
@@ -266,18 +280,29 @@ $("review").onclick = () => {
     $("changes").append(row)
   }
   $("saveError").textContent = ""
-  $("confirm").showModal()
+  $("layout").hidden = true
+  $("confirm").hidden = false
+  $("reviewTitle").focus({preventScroll:true})
+  window.scrollTo(0,0)
 }
-$("back").onclick = () => $("confirm").close()
-$("confirm").oncancel = e => { if (saving) e.preventDefault() }
+function closeReview() {
+  $("confirm").hidden = true
+  $("layout").hidden = false
+  $("review").focus()
+}
+$("back").onclick = closeReview
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("confirm").hidden && !saving) closeReview()
+})
 $("save").onclick = async () => {
-  saving = $("save").disabled = $("back").disabled = true
+  saving = $("save").disabled = $("back").disabled = $("lock").disabled = true
   try {
     load(await api("subscriptions",{revision, subscriptions:draft}))
-    $("confirm").close()
+    closeReview()
     message("订阅已保存，上一份配置已备份")
+    $("message").scrollIntoView({block:"nearest"})
   } catch (err) { $("saveError").textContent = err.message }
-  finally { saving = $("save").disabled = $("back").disabled = false }
+  finally { saving = $("save").disabled = $("back").disabled = $("lock").disabled = false }
 }
 window.addEventListener("beforeunload",e => {
   if (diff().length) { e.preventDefault(); e.returnValue = true }

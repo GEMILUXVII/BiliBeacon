@@ -39,7 +39,12 @@ type editorSubscription struct {
 }
 
 func (s *Server) setupConsole() {
-	for route, name := range map[string]string{"GET /{$}": "index.html", "GET /console.css": "console.css", "GET /console.js": "console.js"} {
+	for route, name := range map[string]string{
+		"GET /{$}":         "index.html",
+		"GET /console.css": "console.css",
+		"GET /console.js":  "console.js",
+		"GET /horizon.js":  "horizon.js",
+	} {
 		s.mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 			w.Header().Set("Cache-Control", "no-store")
