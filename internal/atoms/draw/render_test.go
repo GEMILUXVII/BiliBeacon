@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	imagedraw "image/draw"
+	"image/png"
 	"slices"
 	"strings"
 	"testing"
@@ -120,6 +121,40 @@ func TestCircleAvatarFillsMaskForBothOrientations(t *testing.T) {
 		if _, _, _, a := c.Image().At(1, 1).RGBA(); a != 0 {
 			t.Errorf("avatar %v leaked outside the circle", size)
 		}
+	}
+}
+
+func TestReportOmitsUnreadableCloudAndInvalidCharts(t *testing.T) {
+	height := func(data *LiveReportData) int {
+		t.Helper()
+		result, err := DrawLiveReport(data, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := png.DecodeConfig(bytes.NewReader(result))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.Height
+	}
+	base := height(&LiveReportData{})
+	d := &LiveReportData{WordCloudImg: []byte("bad png"), GiftDiagram: &TimeSeriesData{}, DanmakuDiagram: &TimeSeriesData{StartTime: 10, EndTime: 10, Points: []TimePoint{{10, 2}}}}
+	if got := height(d); got != base {
+		t.Errorf("blank sections increased height from %d to %d", base, got)
+	}
+	d.DanmakuDiagram.EndTime = 11
+	if height(d) <= base {
+		t.Error("valid short series did not produce a chart")
+	}
+}
+
+func TestReportPeakIsHighestBucketSum(t *testing.T) {
+	cfg := *DefaultChartConfig
+	cfg.BucketCount = 2
+	data := &TimeSeriesData{StartTime: 1, EndTime: 21, Points: []TimePoint{{1, 6}, {11, 4}, {21, 5}, {22, 20}}}
+	c := NewCanvas(1000, 400, nil)
+	if peak := c.drawTimeSeries(data, &cfg, 0, 0, true); peak != 9 {
+		t.Fatalf("peak = %v, want 9", peak)
 	}
 }
 

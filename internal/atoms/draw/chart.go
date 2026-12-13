@@ -10,10 +10,11 @@ import (
 )
 
 const (
-	chartMarginLeft   = 60
-	chartMarginRight  = 46
-	chartMarginTop    = 20
-	chartMarginBottom = 40
+	defaultBucketCount = 20
+	chartMarginLeft    = 72
+	chartMarginRight   = 18
+	chartMarginTop     = 20
+	chartMarginBottom  = 47
 )
 
 // TimePoint 时间点数据
@@ -47,12 +48,12 @@ type ChartConfig struct {
 var DefaultChartConfig = &ChartConfig{
 	Width:       900,
 	Height:      300,
-	LineColor:   hexColor("#FB7299"),            // B站粉
-	FillColor:   color.NRGBA{251, 114, 153, 80}, // 半透明粉色
-	GridColor:   hexColor("#E8E8E8"),
-	AxisColor:   hexColor("#666666"),
-	LabelColor:  hexColor("#555555"),
-	BucketCount: 20,
+	LineColor:   hexColor("#17786E"),
+	FillColor:   hexColorWithAlpha("#17786E", 42),
+	GridColor:   hexColor("#DAE4E3"),
+	AxisColor:   hexColor("#A6B8B8"),
+	LabelColor:  hexColor("#526769"),
+	BucketCount: defaultBucketCount,
 	ShowGrid:    true,
 	Smooth:      false,
 }
@@ -76,18 +77,18 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	totalHeight := cfg.Height + chartMarginTop + chartMarginBottom
 
 	canvas := NewCanvas(totalWidth, totalHeight, theme)
-	if err := canvas.LoadEmbeddedFontToCanvas(assets.FontNormal); err != nil {
-		return nil, err
-	}
-
-	// 绘制白色背景
-	canvas.ctx.SetColor(color.White)
+	canvas.ctx.SetColor(theme.CardColor)
 	canvas.ctx.Clear()
+	canvas.drawTimeSeries(data, cfg, 0, 0, false)
+	return canvas.EncodePNG()
+}
 
+// 报告里的柱子与独立阶梯图共享分桶、刻度和时间轴。
+func (canvas *Canvas) drawTimeSeries(data *TimeSeriesData, cfg *ChartConfig, x, y float64, bars bool) float64 {
 	// 计算直方图数据
 	buckets := cfg.BucketCount
 	if buckets <= 0 {
-		buckets = DefaultChartConfig.BucketCount
+		buckets = defaultBucketCount
 	}
 	duration := data.EndTime - data.StartTime
 	buckets = int(min(int64(buckets), duration))
@@ -103,6 +104,7 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 			maxY = v
 		}
 	}
+	peak := maxY
 	if maxY == 0 {
 		maxY = 1 // 避免除零
 	}
@@ -111,58 +113,77 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	yTickInterval := calcNiceTickInterval(maxY)
 	yMax := math.Ceil(maxY/yTickInterval) * yTickInterval
 
-	chartX := float64(chartMarginLeft)
-	chartY := float64(chartMarginTop)
+	chartX := x + chartMarginLeft
+	chartY := y + chartMarginTop
 	chartW := float64(cfg.Width)
 	chartH := float64(cfg.Height)
+	dc := canvas.ctx
 
-	// 绘制网格和Y轴
-	if cfg.ShowGrid {
-		canvas.ctx.SetColor(cfg.GridColor)
-		canvas.ctx.SetLineWidth(1)
-
-		// 水平网格线
-		numYTicks := int(yMax / yTickInterval)
-		for i := 0; i <= numYTicks; i++ {
-			y := chartY + chartH - (float64(i)*yTickInterval/yMax)*chartH
-			canvas.ctx.DrawLine(chartX, y, chartX+chartW, y)
-			canvas.ctx.Stroke()
-		}
-
-	}
-
-	// 绘制Y轴标签
-	canvas.ctx.SetColor(cfg.LabelColor)
-	canvas.SetFontSize(12)
-	numYTicks := int(yMax / yTickInterval)
+	canvas.useFont(assets.FontNormal, 19)
+	numYTicks := int(math.Round(yMax / yTickInterval))
 	for i := 0; i <= numYTicks; i++ {
 		val := float64(i) * yTickInterval
-		y := chartY + chartH - (val/yMax)*chartH
+		tickY := chartY + chartH - val/yMax*chartH
+		if cfg.ShowGrid && i > 0 {
+			dc.SetColor(cfg.GridColor)
+			dc.SetLineWidth(1.5)
+			dc.SetDash(4, 6)
+			dc.DrawLine(chartX, tickY, chartX+chartW, tickY)
+			dc.Stroke()
+			dc.SetDash()
+		}
+		dc.SetColor(cfg.LabelColor)
 		label := formatAxisLabel(val)
-		canvas.ctx.DrawStringAnchored(label, chartX-8, y, 1.0, 0.5)
+		dc.DrawString(label, chartX-14-canvas.MeasureStringWidth(label), tickY+6)
 	}
 
-	// 绘制X轴时间标签
-	canvas.SetFontSize(13)
-	numXLabels := int(min(int64(5), duration))
 	timeFormat := "15:04"
 	if duration < 5*60 {
 		timeFormat = "15:04:05"
 	} else if duration >= 24*60*60 {
 		timeFormat = "01-02 15:04"
 	}
-	for i := 0; i <= numXLabels; i++ {
-		x := chartX + float64(i)/float64(numXLabels)*chartW
-		if cfg.ShowGrid {
-			canvas.ctx.SetColor(cfg.GridColor)
-			canvas.ctx.DrawLine(x, chartY, x, chartY+chartH)
-			canvas.ctx.Stroke()
-		}
-		t := time.Unix(data.StartTime+int64(i)*duration/int64(numXLabels), 0)
-		canvas.ctx.SetColor(cfg.LabelColor)
-		canvas.ctx.DrawStringAnchored(t.Format(timeFormat), x, chartY+chartH+20, 0.5, 0.5)
+	maxLabel := canvas.MeasureStringWidth(time.Unix(data.StartTime, 0).Format(timeFormat))
+	numLabels := min(5, int(duration), max(1, int(chartW/(maxLabel+30))))
+	dc.SetColor(cfg.LabelColor)
+	for i := 0; i <= numLabels; i++ {
+		tickX := chartX + float64(i)/float64(numLabels)*chartW
+		t := time.Unix(data.StartTime+int64(i)*duration/int64(numLabels), 0)
+		label := t.Format(timeFormat)
+		labelW := canvas.MeasureStringWidth(label)
+		left := min(tickX-labelW/2, chartX+chartW-labelW+chartMarginRight-2)
+		dc.DrawString(label, max(left, x), chartY+chartH+31)
 	}
 
+	if bars {
+		step := chartW / float64(buckets)
+		barW := min(48, step*0.73)
+		for i, v := range bucketValues {
+			if v <= 0 {
+				continue
+			}
+			h := v / yMax * chartH
+			left := chartX + (float64(i)+0.5)*step - barW/2
+			dc.SetColor(cfg.FillColor)
+			if v == maxY {
+				dc.SetColor(cfg.LineColor)
+			}
+			canvas.drawSelectiveRoundedRect(left, chartY+chartH-h, barW, h, min(4, h/2, barW/2), true, true, false, false)
+			dc.Fill()
+		}
+	} else {
+		canvas.drawSteps(bucketValues, cfg, chartX, chartY, yMax)
+	}
+	dc.SetColor(cfg.AxisColor)
+	dc.SetLineWidth(1.5)
+	dc.DrawLine(chartX, chartY+chartH, chartX+chartW, chartY+chartH)
+	dc.Stroke()
+	return peak
+}
+
+func (canvas *Canvas) drawSteps(bucketValues []float64, cfg *ChartConfig, chartX, chartY, yMax float64) {
+	buckets := len(bucketValues)
+	chartW, chartH := float64(cfg.Width), float64(cfg.Height)
 	// 每个区间画成阶梯，保留分桶的峰值和起止边界。
 	traceBuckets := func() {
 		for i, v := range bucketValues {
@@ -186,18 +207,6 @@ func DrawLineChart(data *TimeSeriesData, cfg *ChartConfig, theme *Theme) ([]byte
 	canvas.ctx.MoveTo(chartX, chartY+chartH-(bucketValues[0]/yMax)*chartH)
 	traceBuckets()
 	canvas.ctx.Stroke()
-
-	// 绘制坐标轴
-	canvas.ctx.SetColor(cfg.AxisColor)
-	canvas.ctx.SetLineWidth(1.5)
-	// Y轴
-	canvas.ctx.DrawLine(chartX, chartY, chartX, chartY+chartH)
-	canvas.ctx.Stroke()
-	// X轴
-	canvas.ctx.DrawLine(chartX, chartY+chartH, chartX+chartW, chartY+chartH)
-	canvas.ctx.Stroke()
-
-	return canvas.EncodePNG()
 }
 
 // calcHistogram 将时间点聚合为直方图数据
@@ -272,9 +281,9 @@ func calcNiceTickInterval(maxVal float64) float64 {
 // formatAxisLabel 格式化轴标签
 func formatAxisLabel(val float64) string {
 	if val >= 10000 {
-		return fmt.Sprintf("%.1fw", val/10000)
+		return fmt.Sprintf("%.3g万", val/10000)
 	} else if val >= 1000 {
-		return fmt.Sprintf("%.1fk", val/1000)
+		return fmt.Sprintf("%.3g千", val/1000)
 	} else if val == float64(int(val)) {
 		return fmt.Sprintf("%d", int(val))
 	}
