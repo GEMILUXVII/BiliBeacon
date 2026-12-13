@@ -11,7 +11,7 @@ import (
 )
 
 // sendLiveStartNotification 发送开播通知
-func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku.LiveStartEvent) {
+func (m *Manager) sendLiveStartNotification(monitor liveNotification, source *RoomMonitor, event *danmaku.LiveStartEvent) {
 	title := event.Title
 	cover := event.Cover
 	areaName := event.AreaName
@@ -31,9 +31,9 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 		}
 	}
 	if title != "" {
-		monitor.mu.Lock()
-		monitor.title = title
-		monitor.mu.Unlock()
+		source.mu.Lock()
+		source.title = title
+		source.mu.Unlock()
 	}
 
 	// 生成开播卡片
@@ -72,7 +72,7 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 }
 
 // sendLiveStartText 发送开播文本通知 (图片失败时的回退)
-func (m *Manager) sendLiveStartText(monitor *RoomMonitor, title string) {
+func (m *Manager) sendLiveStartText(monitor liveNotification, title string) {
 	text := fmt.Sprintf("🔴 %s 开播啦！\n标题: %s\n链接: https://live.bilibili.com/%d",
 		monitor.Name, title, monitor.RoomID)
 	for _, target := range monitor.Targets {
@@ -83,7 +83,7 @@ func (m *Manager) sendLiveStartText(monitor *RoomMonitor, title string) {
 }
 
 // sendLiveEndNotification 发送下播通知
-func (m *Manager) sendLiveEndNotification(monitor *RoomMonitor, event *danmaku.LiveEndEvent) {
+func (m *Manager) sendLiveEndNotification(monitor liveNotification, event *danmaku.LiveEndEvent) {
 	text := fmt.Sprintf("⚫ %s 下播了", monitor.Name)
 	for _, target := range monitor.Targets {
 		if err := m.pusher.SendText(target, text); err != nil {
@@ -93,7 +93,7 @@ func (m *Manager) sendLiveEndNotification(monitor *RoomMonitor, event *danmaku.L
 }
 
 // sendLiveReport 发送直播报告
-func (m *Manager) sendLiveReport(monitor *RoomMonitor, title string, stats *LiveStats) {
+func (m *Manager) sendLiveReport(monitor liveNotification, title string, stats *LiveStats) {
 	duration := time.Duration(stats.EndTime-stats.StartTime) * time.Second
 	hours := int(duration.Hours())
 	minutes := int(duration.Minutes()) % 60
@@ -164,7 +164,7 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, title string, stats *Live
 }
 
 // sendLiveReportText 发送直播报告文本 (图片失败时的回退)
-func (m *Manager) sendLiveReportText(monitor *RoomMonitor, stats *LiveStats, hours, minutes int) {
+func (m *Manager) sendLiveReportText(monitor liveNotification, stats *LiveStats, hours, minutes int) {
 	text := fmt.Sprintf("📊 %s 直播总结\n\n"+
 		"⏱️ 时长: %d小时%d分钟\n"+
 		"💬 弹幕数: %d\n"+

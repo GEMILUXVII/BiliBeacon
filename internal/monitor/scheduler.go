@@ -3,6 +3,8 @@ package monitor
 import (
 	"fmt"
 	"log"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -75,7 +77,7 @@ func (s *DynamicScheduler) Stop() {
 // initDynamicBaseline 初始化动态基线
 func (s *DynamicScheduler) initDynamicBaseline() {
 	subscribedUIDs := make(map[int64]bool)
-	for _, sub := range s.cfg.Subscriptions {
+	for _, sub := range s.cfg.SubscriptionSnapshot() {
 		if !sub.Features.Dynamic {
 			continue
 		}
@@ -151,8 +153,9 @@ func (s *DynamicScheduler) runLoop() {
 // checkAllUsers 检测所有用户动态
 func (s *DynamicScheduler) checkAllUsers() {
 	subscribedUIDs := make(map[int64]*config.Subscription)
-	for i := range s.cfg.Subscriptions {
-		sub := &s.cfg.Subscriptions[i]
+	snapshot := s.cfg.SubscriptionSnapshot()
+	for i := range snapshot {
+		sub := &snapshot[i]
 		if sub.Features.Dynamic {
 			subscribedUIDs[sub.UID] = sub
 		}
@@ -179,6 +182,12 @@ func (s *DynamicScheduler) checkAllUsers() {
 	}
 
 	for uid, sub := range subscribedUIDs {
+		// If settings changed while fetching the feed, let the next poll
+		// pick up the new recipients instead of using a stale snapshot.
+		current := s.cfg.SubscriptionSnapshot()
+		if len(current) == 0 || &current[0] != &snapshot[0] {
+			return
+		}
 		lockKey := fmt.Sprintf("dynamic:lock:%d", uid)
 		lockTTL := time.Duration(s.cfg.Check.DynamicInterval*2) * time.Second
 		if lockTTL < 15*time.Second {
@@ -222,7 +231,7 @@ func (s *DynamicScheduler) deliverNewDynamics(sub *config.Subscription, dynamics
 		s.mu.RLock()
 		lastID := s.lastDynamicIDs[uid]
 		s.mu.RUnlock()
-		if pending.Item.IDStr != lastID {
+		if pending.Item.IDStr != lastID && pending.Item.GetTimestamp().After(sub.DynamicSince) {
 			if err := s.deliverDynamic(uid, sub.Targets, pending); err != nil {
 				return fmt.Errorf("动态 %s: %w", pending.Item.IDStr, err)
 			}
@@ -232,7 +241,7 @@ func (s *DynamicScheduler) deliverNewDynamics(sub *config.Subscription, dynamics
 		}
 	}
 
-	for _, dynamic := range s.filterNewDynamics(uid, dynamics) {
+	for _, dynamic := range s.filterNewDynamics(sub, dynamics) {
 		delivery := &dynamicDelivery{Item: dynamic}
 		if err := s.saveDynamicDelivery(uid, delivery); err != nil {
 			return err
@@ -248,7 +257,8 @@ func (s *DynamicScheduler) deliverNewDynamics(sub *config.Subscription, dynamics
 }
 
 // filterNewDynamics 从动态列表中筛选出新动态
-func (s *DynamicScheduler) filterNewDynamics(uid int64, dynamics []*api.DynamicItem) []*api.DynamicItem {
+func (s *DynamicScheduler) filterNewDynamics(sub *config.Subscription, dynamics []*api.DynamicItem) []*api.DynamicItem {
+	uid := sub.UID
 	s.mu.RLock()
 	lastID := s.lastDynamicIDs[uid]
 	s.mu.RUnlock()
@@ -257,43 +267,38 @@ func (s *DynamicScheduler) filterNewDynamics(uid int64, dynamics []*api.DynamicI
 		return nil
 	}
 
-	if lastID == "" {
-		var dynamicsAfterStart []*api.DynamicItem
-		for _, item := range dynamics {
-			ts := item.GetTimestamp()
-			if ts.After(s.startTime) {
-				dynamicsAfterStart = append(dynamicsAfterStart, item)
-			}
+	since := sub.DynamicSince
+	if lastID == "" && since.IsZero() {
+		since = s.startTime
+	}
+	// A deleted post or a limited page may omit the cursor entirely.
+	// Do not redeliver older numeric IDs or duplicates in the same feed.
+	cursor, cursorErr := strconv.ParseUint(lastID, 10, 64)
+	seen := make(map[string]bool, len(dynamics))
+	var fresh []*api.DynamicItem
+	for _, item := range dynamics {
+		if item.IDStr == lastID && lastID != "" {
+			break
 		}
-
-		if len(dynamicsAfterStart) > 0 {
-			for i, j := 0, len(dynamicsAfterStart)-1; i < j; i, j = i+1, j-1 {
-				dynamicsAfterStart[i], dynamicsAfterStart[j] = dynamicsAfterStart[j], dynamicsAfterStart[i]
-			}
-			return dynamicsAfterStart
+		if item.IDStr == "" || seen[item.IDStr] {
+			continue
 		}
+		seen[item.IDStr] = true
+		if id, err := strconv.ParseUint(item.IDStr, 10, 64); err == nil && cursorErr == nil && id <= cursor {
+			continue
+		}
+		if !item.GetTimestamp().After(since) {
+			continue
+		}
+		fresh = append(fresh, item)
+	}
+	if lastID == "" && len(fresh) == 0 && dynamics[0].IDStr != "" {
 		if err := s.commitLastDynamicID(uid, dynamics[0].IDStr); err != nil {
 			log.Printf("写入动态基线失败 UID=%d: %v", uid, err)
 		}
-		return nil
 	}
-
-	var newDynamics []*api.DynamicItem
-	for _, item := range dynamics {
-		if item.IDStr == lastID {
-			break
-		}
-		newDynamics = append(newDynamics, item)
-	}
-
-	if len(newDynamics) > 0 {
-		log.Printf("检测到用户 %d 有 %d 条新动态", uid, len(newDynamics))
-		for i, j := 0, len(newDynamics)-1; i < j; i, j = i+1, j-1 {
-			newDynamics[i], newDynamics[j] = newDynamics[j], newDynamics[i]
-		}
-	}
-
-	return newDynamics
+	slices.Reverse(fresh)
+	return fresh
 }
 
 // unlock 释放锁

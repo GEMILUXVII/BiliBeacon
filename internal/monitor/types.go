@@ -10,17 +10,21 @@ import (
 
 // RoomMonitor 直播间监控器
 type RoomMonitor struct {
-	UID      int64
-	RoomID   int64
-	Name     string
-	Targets  []config.PushTarget
-	Features config.FeatureConfig
-	conn     *danmaku.ReconnectingConnection
-	cancel   context.CancelFunc
-	isLive   bool
-	title    string
-	stats    *LiveStats
-	mu       sync.Mutex
+	config.Subscription
+	RoomID  int64
+	conn    *danmaku.ReconnectingConnection
+	cancel  context.CancelFunc
+	removed bool
+	isLive  bool
+	title   string
+	stats   *LiveStats
+	mu      sync.Mutex
+}
+
+// Notification recipients are fixed at the moment an event is accepted.
+type liveNotification struct {
+	config.Subscription
+	RoomID int64
 }
 
 // RoomStatus 房间状态 (用于 API 返回)

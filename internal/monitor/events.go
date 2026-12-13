@@ -90,7 +90,7 @@ func (m *Manager) handleGuard(monitor *RoomMonitor, event *danmaku.GuardEvent) {
 // handleLiveStart 处理开播事件
 func (m *Manager) handleLiveStart(monitor *RoomMonitor, event *danmaku.LiveStartEvent) {
 	monitor.mu.Lock()
-	if monitor.isLive {
+	if monitor.isLive || monitor.removed {
 		monitor.mu.Unlock()
 		return
 	}
@@ -102,21 +102,20 @@ func (m *Manager) handleLiveStart(monitor *RoomMonitor, event *danmaku.LiveStart
 		start = time.Now()
 	}
 	monitor.stats.StartTime = start.Unix()
+	room := liveNotification{monitor.Subscription, monitor.RoomID}
 	monitor.mu.Unlock()
 
-	log.Printf("开播: UID=%d, RoomID=%d", monitor.UID, monitor.RoomID)
+	log.Printf("开播: UID=%d, RoomID=%d", room.UID, room.RoomID)
 
-	if monitor.Features.LiveStart {
-		m.sendLiveStartNotification(monitor, event)
+	if room.Features.LiveStart {
+		m.sendLiveStartNotification(room, monitor, event)
 	}
 }
 
 // handleLiveEnd 处理下播事件
 func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEvent) {
-	log.Printf("下播: UID=%d, RoomID=%d", monitor.UID, monitor.RoomID)
-
 	monitor.mu.Lock()
-	if monitor.stats.StartTime == 0 || monitor.stats.EndTime != 0 {
+	if monitor.removed || monitor.stats.StartTime == 0 || monitor.stats.EndTime != 0 {
 		monitor.isLive = false
 		monitor.mu.Unlock()
 		return
@@ -125,20 +124,16 @@ func (m *Manager) handleLiveEnd(monitor *RoomMonitor, event *danmaku.LiveEndEven
 	monitor.stats.EndTime = time.Now().Unix()
 	stats := copyLiveStats(monitor.stats)
 	title := monitor.title
-	featuresLiveEnd := monitor.Features.LiveEnd
-	featuresLiveReport := monitor.Features.LiveReport
+	room := liveNotification{monitor.Subscription, monitor.RoomID}
 	monitor.mu.Unlock()
 
-	log.Printf("下播通知检查: UID=%d, Features.LiveEnd=%v, Features.LiveReport=%v, DanmakuCount=%d",
-		monitor.UID, featuresLiveEnd, featuresLiveReport, stats.DanmakuCount)
+	log.Printf("下播: UID=%d, RoomID=%d", room.UID, room.RoomID)
 
-	if featuresLiveEnd {
-		log.Printf("正在发送下播通知: UID=%d", monitor.UID)
-		m.sendLiveEndNotification(monitor, event)
+	if room.Features.LiveEnd {
+		m.sendLiveEndNotification(room, event)
 	}
 
-	if featuresLiveReport && stats.hasActivity() {
-		log.Printf("正在生成直播报告: UID=%d, DanmakuCount=%d", monitor.UID, stats.DanmakuCount)
-		m.sendLiveReport(monitor, title, &stats)
+	if room.Features.LiveReport && stats.hasActivity() {
+		m.sendLiveReport(room, title, &stats)
 	}
 }

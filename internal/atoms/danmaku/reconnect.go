@@ -141,6 +141,8 @@ func (rc *ReconnectingConnection) connectionLoop(ctx context.Context) {
 				select {
 				case <-rc.stopCh:
 					return
+				case <-ctx.Done():
+					return
 				case <-time.After(delay):
 				}
 				delay = time.Duration(float64(delay) * rc.Config.BackoffFactor)
