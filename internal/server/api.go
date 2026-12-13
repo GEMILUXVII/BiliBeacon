@@ -203,20 +203,9 @@ func (s *Server) handleAddRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(req.Targets) == 0 {
-		s.jsonError(w, http.StatusBadRequest, "targets is required")
+	if err := s.cfg.Push.ValidateTargets(req.Targets); err != nil {
+		s.jsonError(w, http.StatusBadRequest, err.Error())
 		return
-	}
-
-	for _, t := range req.Targets {
-		if t.Type != "group" && t.Type != "private" {
-			s.jsonError(w, http.StatusBadRequest, "invalid target type")
-			return
-		}
-		if t.ID == 0 {
-			s.jsonError(w, http.StatusBadRequest, "target id is required")
-			return
-		}
 	}
 
 	features := config.FeatureConfig{}
