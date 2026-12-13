@@ -67,11 +67,15 @@ storage:
 
 # HTTP API 服务器配置
 server:
-  # 是否启用
+  # 是否启用 HTTP API。也可用 -web 临时启用本机管理页。
   enable: false
+  # 要常驻管理页，开启 enable 和 web，并设置 api_key。
+  web: false
+  # Docker 容器内可设为 0.0.0.0，并在宿主机上限制端口映射。
+  host: "127.0.0.1"
   # 监听端口
   port: 8080
-  # API Key (留空则不启用认证，建议生产环境设置)
+  # enable 为 true 时必须填写。-web 临时启动时可留空，终端会显示本次密钥。
   api_key: ""
 
 # 订阅列表

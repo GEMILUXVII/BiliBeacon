@@ -6,7 +6,7 @@
 
 <br>
 <div align="center">
-	<a href="CHANGELOG.md"><img src="https://img.shields.io/badge/VERSION-v0.1.0-2196F3?style=for-the-badge" alt="Version"></a>
+	<a href="https://github.com/GEMILUXVII/BiliBeacon/tags"><img src="https://img.shields.io/github/v/tag/GEMILUXVII/BiliBeacon?sort=semver&label=VERSION&style=for-the-badge&color=2196F3" alt="Version"></a>
 	<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-009688?style=for-the-badge" alt="License"></a>
 	<a href="https://go.dev"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8?style=for-the-badge&logo=go" alt="Go"></a>
 </div>
@@ -14,7 +14,7 @@
 <div align="center">
 	<a href="https://github.com/GEMILUXVII/BiliBeacon"><img src="https://img.shields.io/badge/REPO-GEMILUXVII/BiliBeacon-6A1B9A?style=for-the-badge" alt="Repo"></a>
 	<a href="https://github.com/botuniverse/onebot-11"><img src="https://img.shields.io/badge/OneBotv11-Compatible-FF5722?style=for-the-badge&logo=qq" alt="OneBot v11 Support"></a>
-	<a href="https://github.com/GEMILUXVII/BiliBeacon"><img src="https://img.shields.io/badge/UPDATED-2026.01.02-2196F3?style=for-the-badge" alt="Updated"></a>
+	<a href="https://github.com/GEMILUXVII/BiliBeacon/commits/main"><img src="https://img.shields.io/github/last-commit/GEMILUXVII/BiliBeacon?style=for-the-badge&color=2196F3" alt="Updated"></a>
 </div>
 
 ## 介绍
@@ -27,6 +27,7 @@ BiliBeacon 是由 `GEMILUXVII` 开发的 Bilibili 直播/动态监控与推送�
 
 ## 核心特性
 
+- 内置订阅管理网页，可修改主播、通知开关与推送目标，支持变更预览和配置备份
 - 实时弹幕监听（多房间并发）
 - 自动重连与断线恢复（可配置退避策略）
 - 动态检测并去重推送（可持久化最近动态 ID）
@@ -94,6 +95,39 @@ vim configs/config.yaml
 - 获得续期令牌后，程序每天检查一次是否需要续期。读取接口返回未登录时也会尝试恢复。若日志提示重新扫码，请停掉原进程并重新运行 `-login`。
 - 仍可手动填写四项 Cookie，或通过 `account.cookie_file` 导入 Netscape 文件。手动 Cookie 变更后会优先使用新配置，不沿用扫码令牌。手动登录不支持自动续期。
 
+### 在浏览器中管理订阅
+
+准备好 `configs/config.yaml`，配置推送方式，删除不需要的示例主播。暂时没有订阅时可设置 `subscriptions: []`。
+
+```bash
+# 首次扫码并启用管理页
+./bilibeacon -login -web
+
+# 已有会话或手动 Cookie 时，直接启动管理页
+./bilibeacon -web
+```
+
+1. 打开终端显示的管理地址，默认是 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。`-web` 仅在本次运行启用本机访问，沿用 `server.port` 和 `server.api_key`。未设置密钥时会在终端显示本次运行的随机密钥。
+2. 选择「添加主播」，填入 B 站 UID，选择开播、下播、直播报告和动态通知。动态检测读取当前账号的关注动态，请先用该账号关注主播。
+3. 添加群或私聊目标。QQ 官方机器人只接受群 OpenID。点击「查看更改」，核对目标后选择「保存并应用」。
+
+保存时先将原文件备份到 `configs/config.yaml.bak`，再更新 YAML 中的订阅。直播设置立即更新，动态设置从下一次轮询开始生效。仅开启动态时不连接弹幕。已开始发送的通知可能仍会送达原目标。
+
+备份包含原文件中的敏感信息，请妥善保管。需要回退时，停止服务，用备份替换 `configs/config.yaml` 后重启。若手动编辑过配置文件，请重启服务加载最新内容，再通过网页修改。
+
+如需每次启动都提供管理页，可配置以下字段并正常启动。管理页只编辑订阅，账号、推送适配器和绘图参数仍由原配置管理。
+
+```yaml
+server:
+  enable: true
+  web: true
+  host: "127.0.0.1"
+  port: 8080
+  api_key: "" # 必须换成自己的随机密钥
+```
+
+Docker 部署时，在容器配置中将 `host` 设为 `"0.0.0.0"`，在 Compose 中将端口映射限制为 `"127.0.0.1:8080:8080"`，并以可写方式挂载整个 `configs` 目录。使用普通启动命令，避免 `-web` 覆盖容器监听地址。
+
 ### 使用 QQ 官方机器人推送到群
 
 在 [QQ 开放平台](https://q.qq.com/) 创建机器人，获取 AppID 和 AppSecret，将机器人加入目标群，并确认该群允许机器人主动发言。群推送使用 [QQ OpenAPI](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html)，无需运行 OneBot。每个实例通过 `push.type` 选择一种推送方式。
@@ -151,7 +185,9 @@ vim configs/config.yaml
 
 ## 常用命令与 API
 
-- 本程序通过配置文件启动，提供本地 HTTP API（可选），用于查询状态、添加/删除订阅房间。
+- `./bilibeacon -version` 显示版本号，不读取配置或启动服务。
+- `/api/room/add` 和 `/api/room/remove` 仅临时管理直播房间。要持久保存订阅，请使用管理页。
+- 启用管理页后，`GET /api/subscriptions` 返回订阅和 `revision`。使用 `PUT` 提交 `revision` 和完整的 `subscriptions` 列表，空列表会清空订阅。两个请求均要求 `X-API-Key` 请求头，UID 和目标 ID 用十进制字符串表示。若返回 409，请重新加载最新配置并核对修改。
 - 参考 `cmd/bilibeacon/main.go` 与 `internal/server/api.go` 获取可用接口与参数。
 
 ## 配置说明
