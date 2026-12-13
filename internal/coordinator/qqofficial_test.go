@@ -9,7 +9,17 @@ import (
 )
 
 func TestExampleConfigCanSwitchFromOneBotToQQOfficial(t *testing.T) {
-	app, err := NewApp(filepath.Join("..", "..", "configs", "config.example.yaml"), false)
+	// The example leaves Bilibili credentials blank for first-time QR login.
+	cfg, err := config.LoadWithoutValidation(filepath.Join("..", "..", "configs", "config.example.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Account = config.AccountConfig{SESSDATA: "test", BiliJct: "test", Buvid3: "test", Buvid4: "test"}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := config.Save(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	app, err := NewApp(path, false)
 	if err != nil {
 		t.Fatal(err)
 	}

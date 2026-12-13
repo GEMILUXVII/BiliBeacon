@@ -1,11 +1,12 @@
 # BiliLive Go 配置文件示例
 
-# B站账号配置 (用于获取更完整的数据)
+# 首次运行 ./bilibeacon -login 扫码时，下列字段均可留空。
+# 手动登录时填写四项，或只设置 cookie_file。手动提供的 Cookie 不支持自动续期。
 account:
-  sessdata: "your_sessdata_here"
-  bili_jct: "your_bili_jct_here"
-  buvid3: "your_buvid3_here"
-  buvid4: "your_buvid4_here"
+  sessdata: ""
+  bili_jct: ""
+  buvid3: ""
+  buvid4: ""
   # 可选：指向 Netscape 格式的 Cookie 文件（如 cookiesl.txt），可自动填充上面四项
   cookie_file: ""
 
