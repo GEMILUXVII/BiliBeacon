@@ -23,6 +23,7 @@ import (
 // It manages the lifecycle of all services and handles graceful shutdown.
 type App struct {
 	cfg         *config.Config
+	configPath  string
 	session     *auth.Manager
 	stopSession context.CancelFunc
 	sessionDone chan struct{}
@@ -60,9 +61,10 @@ func NewApp(configPath string, loginMode bool) (*App, error) {
 	}
 
 	return &App{
-		cfg:       cfg,
-		session:   session,
-		startTime: time.Now(),
+		cfg:        cfg,
+		configPath: configPath,
+		session:    session,
+		startTime:  time.Now(),
 	}, nil
 }
 
@@ -98,7 +100,7 @@ func (a *App) Initialize() error {
 
 	// Create HTTP server (if enabled)
 	if a.cfg.Server.Enable {
-		handlers := NewAPIHandlers(a.cfg, a.liveMgr, a.startTime)
+		handlers := NewAPIHandlers(a.cfg, a.liveMgr, a.startTime, a.configPath)
 		a.server = server.NewServer(a.cfg, handlers)
 	}
 
@@ -116,13 +118,6 @@ func (a *App) Run() error {
 		a.session.Run(ctx)
 	}()
 
-	// Start HTTP server
-	if a.server != nil {
-		if err := a.server.Start(); err != nil {
-			log.Printf("HTTP API 服务器启动失败: %v", err)
-		}
-	}
-
 	// Start live monitor
 	if err := a.liveMgr.Start(); err != nil {
 		return err
@@ -133,7 +128,13 @@ func (a *App) Run() error {
 		return err
 	}
 
-	log.Println("BiliLive Go 已启动")
+	if a.server != nil {
+		if err := a.server.Start(); err != nil {
+			log.Printf("HTTP API 服务器启动失败: %v", err)
+		}
+	}
+
+	log.Printf("BiliBeacon %s 已启动", Version)
 
 	// Wait for shutdown signal
 	quit := make(chan os.Signal, 1)
@@ -148,6 +149,11 @@ func (a *App) Run() error {
 // Shutdown performs graceful shutdown of all services.
 func (a *App) Shutdown() {
 	log.Println("正在关闭...")
+	if a.server != nil {
+		if err := a.server.Stop(); err != nil {
+			log.Printf("HTTP API 服务器停止异常: %v", err)
+		}
+	}
 	if a.stopSession != nil {
 		a.stopSession()
 		<-a.sessionDone
@@ -159,12 +165,6 @@ func (a *App) Shutdown() {
 
 	if a.liveMgr != nil {
 		a.liveMgr.Stop()
-	}
-
-	if a.server != nil {
-		if err := a.server.Stop(); err != nil {
-			log.Printf("HTTP API 服务器停止异常: %v", err)
-		}
 	}
 
 	if a.store != nil {

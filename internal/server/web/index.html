@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>订阅管理 · BiliBeacon</title>
+<link rel="stylesheet" href="/console.css">
+<script src="/console.js" defer></script>
+</head>
+<body>
+<header><div class="width top">
+  <div class="brand"><svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><rect width="34" height="34" fill="#05685f" rx="10"/><path d="M10 26h14m-12 0 2-12h6l2 12m-9-12h8v-3l-4-4-4 4zm-6-4 3 2m14 0 3-2m-13 9 6 2" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>BiliBeacon</div>
+  <div id="session" hidden><span id="version"></span><button id="lock" class="plain">锁定</button></div>
+</div></header>
+
+<main class="width">
+  <section id="gate">
+    <div class="scene" aria-hidden="true">
+      <svg viewBox="0 0 400 172" preserveAspectRatio="xMidYMid slice">
+        <circle cx="268" cy="70" r="44" fill="#ffe5ac"/>
+        <path fill="#92c5b6" d="M0 98 45 78 89 79 157 112 238 109 307 77 365 71 400 53V172H0Z"/>
+        <path fill="#6ba99c" d="M0 108 60 101 111 115 208 118 270 105 331 90 400 82V172H0Z"/>
+        <path fill="#408b82" d="M0 117H400V172H0Z"/>
+        <path fill="#fff9d9" d="m127 43 207-33v39z" opacity=".74"/>
+        <path fill="#fdf8e9" d="M112 54h22l9 76h-40z"/>
+        <path fill="#ea7859" d="m110 76 26-8 2 15-30 9zm-4 33 34-10 1 16-37 11z"/>
+        <path fill="#175751" d="M102 50h42v6h-42zm2-15 19-15 19 15zm7 0h24v16h-24z"/>
+        <path fill="#ffe399" d="M116 37h14v12h-14z"/>
+        <path fill="#155852" d="M0 125 67 110 104 119 149 117 186 136 225 145 250 172H0Z"/>
+        <path stroke="#c7e8dc" stroke-width="2" stroke-linecap="round" d="M232 126h36m-18 7h34m35 12h44m-105 7h37m86-28h17"/>
+        <path stroke="#26746b" stroke-width="2" fill="none" d="M51 48q6-1 10 5 4-7 11-7m-36 18q4 0 7 4 3-5 8-5"/>
+      </svg>
+    </div>
+    <form id="unlock">
+      <h1>打开订阅管理</h1>
+      <p>输入启动终端显示的临时密钥，或配置中的 API Key。</p>
+      <label for="key">管理密钥</label>
+      <input type="password" id="key" required autocomplete="off" placeholder="输入密钥" autofocus>
+      <p class="error" id="gateError" role="alert"></p>
+      <button class="primary">进入管理台</button>
+    </form>
+  </section>
+
+  <section id="desk" hidden>
+    <div class="heading"><div><h1>订阅管理</h1><p id="summary"></p></div><button id="add" class="primary">＋ 添加主播</button></div>
+    <div class="layout">
+      <aside class="panel">
+        <div class="search"><input id="search" type="search" aria-label="查找主播" placeholder="搜索主播名或 UID"></div>
+        <div id="list"></div>
+      </aside>
+      <article class="panel">
+        <div id="blank" hidden><h2>暂无订阅</h2><p>添加主播后，在这里设置通知和推送目标。</p></div>
+        <div id="editor" hidden>
+          <div class="section-title"><h2>主播信息</h2><span id="live" class="pill"></span></div>
+          <div class="fields"><label>B 站 UID<input inputmode="numeric" id="uid" maxlength="19" placeholder="主播的数字 UID"></label>
+            <label>主播名称<input id="name" placeholder="选填"></label></div>
+          <section><h2>通知内容</h2><div id="features"></div></section>
+          <section>
+            <div class="section-title"><h2>推送目标</h2><span class="pill" id="adapter"></span></div>
+            <div id="targets"></div>
+            <button class="plain add-target" id="addTarget">＋ 添加目标</button>
+            <p id="hint"></p>
+          </section>
+          <button id="remove" class="plain danger">移除订阅</button>
+        </div>
+      </article>
+    </div>
+    <div class="bar panel"><span id="message" role="status"></span>
+      <button id="undo" class="plain">重新加载</button><button id="review" class="primary" disabled>查看更改</button>
+    </div>
+  </section>
+</main>
+<dialog id="confirm">
+  <h2>确认订阅更改</h2>
+  <div id="changes"></div>
+  <p>保存前会备份上一份配置。直播设置立即生效，动态设置从下次轮询开始生效。</p>
+  <p id="saveError" class="error" role="alert"></p>
+  <div class="actions"><button class="plain" id="back">继续编辑</button><button class="primary" id="save">保存并应用</button></div>
+</dialog>
+</body>
+</html>

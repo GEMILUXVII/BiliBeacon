@@ -1,6 +1,7 @@
 package coordinator
 
 import (
+	"sync"
 	"time"
 
 	"github.com/GEMILUXVII/BiliBeacon/internal/atoms/config"
@@ -8,20 +9,25 @@ import (
 	"github.com/GEMILUXVII/BiliBeacon/internal/server"
 )
 
+const Version = "v0.17.0"
+
 // APIHandlers implements server.APIHandlers interface.
 // It acts as an adapter between the HTTP server and the monitor layer.
 type APIHandlers struct {
-	cfg       *config.Config
-	mgr       *monitor.Manager
-	startTime time.Time
+	cfg        *config.Config
+	mgr        *monitor.Manager
+	startTime  time.Time
+	configPath string
+	editMu     sync.Mutex
 }
 
 // NewAPIHandlers creates a new API handlers adapter.
-func NewAPIHandlers(cfg *config.Config, mgr *monitor.Manager, startTime time.Time) *APIHandlers {
+func NewAPIHandlers(cfg *config.Config, mgr *monitor.Manager, startTime time.Time, configPath string) *APIHandlers {
 	return &APIHandlers{
-		cfg:       cfg,
-		mgr:       mgr,
-		startTime: startTime,
+		cfg:        cfg,
+		mgr:        mgr,
+		startTime:  startTime,
+		configPath: configPath,
 	}
 }
 
@@ -37,7 +43,7 @@ func (h *APIHandlers) GetStatus() *server.StatusResponse {
 
 	dynamicSubs := 0
 	if h.cfg != nil {
-		for _, sub := range h.cfg.Subscriptions {
+		for _, sub := range h.cfg.SubscriptionSnapshot() {
 			if sub.Features.Dynamic {
 				dynamicSubs++
 			}
@@ -45,7 +51,7 @@ func (h *APIHandlers) GetStatus() *server.StatusResponse {
 	}
 
 	return &server.StatusResponse{
-		Version:     "1.0.0",
+		Version:     Version,
 		Uptime:      int64(time.Since(h.startTime).Seconds()),
 		StartTime:   h.startTime,
 		RoomCount:   len(rooms),
@@ -78,4 +84,15 @@ func (h *APIHandlers) AddRoom(uid int64, name string, targets []config.PushTarge
 // RemoveRoom removes a room from monitoring.
 func (h *APIHandlers) RemoveRoom(uid int64) error {
 	return h.mgr.RemoveRoom(uid)
+}
+
+func (h *APIHandlers) ReplaceSubscriptions(revision string, next []config.Subscription) error {
+	h.editMu.Lock()
+	defer h.editMu.Unlock()
+	before := h.cfg.SubscriptionSnapshot()
+	if err := h.cfg.ReplaceSubscriptions(h.configPath, revision, next); err != nil {
+		return err
+	}
+	h.mgr.ApplySubscriptions(before, h.cfg.SubscriptionSnapshot())
+	return nil
 }

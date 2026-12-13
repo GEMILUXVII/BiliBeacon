@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -31,6 +30,7 @@ type APIHandlers interface {
 	GetRooms() []*RoomInfo
 	AddRoom(uid int64, name string, targets []config.PushTarget, features config.FeatureConfig) error
 	RemoveRoom(uid int64) error
+	ReplaceSubscriptions(revision string, next []config.Subscription) error
 }
 
 // StatusResponse 状态响应
@@ -61,10 +61,15 @@ type APIResponse struct {
 
 // NewServer 创建 HTTP 服务器
 func NewServer(cfg *config.Config, handlers APIHandlers) *Server {
-	addr := fmt.Sprintf(":%d", cfg.Server.Port)
-	if cfg.Server.Port == 0 {
-		addr = ":8080"
+	port := cfg.Server.Port
+	if port == 0 {
+		port = 8080
 	}
+	host := cfg.Server.Host
+	if host == "" && cfg.Server.Web {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
 
 	s := &Server{
 		cfg:      cfg,
@@ -105,6 +110,9 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) setupRoutes() {
 	// 公开端点
 	s.mux.HandleFunc("/health", s.handleHealth)
+	if s.cfg.Server.Web {
+		s.setupConsole()
+	}
 
 	// 只读端点 (需认证)
 	s.mux.HandleFunc("/api/status", s.authMiddleware(s.handleStatus))
@@ -130,6 +138,9 @@ func (s *Server) Start() error {
 	}
 
 	log.Printf("HTTP API 服务器已启动: %s (认证: %v)", s.addr, s.cfg.Server.APIKey != "")
+	if s.cfg.Server.Web {
+		log.Printf("订阅管理页 http://%s/", s.addr)
+	}
 	go func() {
 		if err := s.server.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("HTTP 服务器错误: %v", err)
