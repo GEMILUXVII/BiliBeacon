@@ -78,6 +78,22 @@ vim configs/config.yaml
 
 主要配置项示例见 `configs/config.example.yaml`：账号 Cookie、推送目标、存储类型、图像配置等。
 
+### 登录 B 站
+
+配置好推送和订阅后，首次启动时可以将 `account` 各项留空，执行以下命令。
+
+```bash
+./bilibeacon -login
+```
+
+使用哔哩哔哩 App 扫描终端二维码，或在运行程序的电脑上打开终端给出的临时链接。网页只监听本机回环地址，无需启用 HTTP API。在容器或远程主机中运行时，直接扫描终端二维码即可。请勿分享二维码或链接。
+
+确认登录后，程序会校验账号、保存会话并启动监控。下次直接运行 `./bilibeacon`。旧版扫码用户需重新执行一次 `-login`。
+
+- 会话保存在 `configs/config.yaml.session.json`，不改写 YAML。文件含明文凭据，请限制读取权限，勿上传或分享。容器运行时需持久化并允许写入 `configs` 目录。
+- 获得续期令牌后，程序每天检查一次是否需要续期。读取接口返回未登录时也会尝试恢复。若日志提示重新扫码，请停掉原进程并重新运行 `-login`。
+- 仍可手动填写四项 Cookie，或通过 `account.cookie_file` 导入 Netscape 文件。手动 Cookie 变更后会优先使用新配置，不沿用扫码令牌。手动登录不支持自动续期。
+
 ### 使用 QQ 官方机器人推送到群
 
 在 [QQ 开放平台](https://q.qq.com/) 创建机器人，获取 AppID 和 AppSecret，将机器人加入目标群，并确认该群允许机器人主动发言。群推送使用 [QQ OpenAPI](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html)，无需运行 OneBot。每个实例通过 `push.type` 选择一种推送方式。
@@ -142,7 +158,7 @@ vim configs/config.yaml
 
 详细配置项请参考 `configs/config.example.yaml`，核心部分：
 
-- `account`：B 站账号相关 Cookie（用于部分需要身份的接口，可直接填四项或提供 `cookie_file` 读取 Netscape 导出，如 cookiesl.txt）
+- `account`：B 站账号设置，支持[扫码登录](#登录-b-站)、手动填写 Cookie 或使用 `cookie_file`。
 - `push`：推送适配器与目标配置（OneBot / QQ 官方机器人 / Webhook）
 - `storage`：SQLite 或 Valkey/Redis，用于持久化与锁
 - `check`：动态检测与轮询间隔配置
