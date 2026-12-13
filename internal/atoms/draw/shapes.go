@@ -3,7 +3,6 @@ package draw
 import (
 	"image"
 	"image/color"
-	"math"
 
 	"github.com/fogleman/gg"
 )
@@ -194,15 +193,5 @@ func (c *Canvas) DrawCircleImagePremium(img image.Image, x, y, size float64) {
 	c.ctx.DrawCircle(x+size/2, y+size/2, size/2+3)
 	c.ctx.Fill()
 
-	mask := gg.NewContext(int(size), int(size))
-	mask.DrawCircle(size/2, size/2, size/2)
-	mask.Clip()
-
-	bounds := img.Bounds()
-	scale := size / math.Max(float64(bounds.Dx()), float64(bounds.Dy()))
-
-	mask.Scale(scale, scale)
-	mask.DrawImageAnchored(img, int(size/2/scale), int(size/2/scale), 0.5, 0.5)
-
-	c.ctx.DrawImage(mask.Image(), int(x), int(y))
+	c.DrawCircleImageSimple(img, x, y, size)
 }

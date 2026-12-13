@@ -20,19 +20,19 @@ func (c *Canvas) DrawImageScaled(img image.Image, x, y, w, h float64) {
 	c.ctx.DrawImageAnchored(img, int(x+w/2), int(y+h/2), 0.5, 0.5)
 }
 
+func (c *Canvas) drawAvatar(url string, x, y, size float64) {
+	img, err := loadImageFromURL(url)
+	if err != nil || img == nil {
+		img, _ = assets.GetDefaultFace()
+	}
+	if img != nil {
+		c.DrawCircleImageSimple(img, x, y, size)
+	}
+}
+
 // DrawCircleImage 绘制圆形图片 (头像)
 func (c *Canvas) DrawCircleImage(img image.Image, x, y, size float64) {
-	mask := gg.NewContext(int(size), int(size))
-	mask.DrawCircle(size/2, size/2, size/2)
-	mask.Clip()
-
-	bounds := img.Bounds()
-	scale := size / math.Max(float64(bounds.Dx()), float64(bounds.Dy()))
-
-	mask.Scale(scale, scale)
-	mask.DrawImageAnchored(img, int(size/2/scale), int(size/2/scale), 0.5, 0.5)
-
-	c.ctx.DrawImage(mask.Image(), int(x), int(y))
+	c.DrawCircleImageSimple(img, x, y, size)
 
 	c.ctx.SetColor(c.theme.BorderColor)
 	c.ctx.SetLineWidth(2)
@@ -47,10 +47,11 @@ func (c *Canvas) DrawCircleImageSimple(img image.Image, x, y, size float64) {
 	mask.Clip()
 
 	bounds := img.Bounds()
-	scale := size / math.Max(float64(bounds.Dx()), float64(bounds.Dy()))
+	scale := size / math.Min(float64(bounds.Dx()), float64(bounds.Dy()))
 
+	mask.Translate(size/2, size/2)
 	mask.Scale(scale, scale)
-	mask.DrawImageAnchored(img, int(size/2/scale), int(size/2/scale), 0.5, 0.5)
+	mask.DrawImageAnchored(img, 0, 0, 0.5, 0.5)
 
 	c.ctx.DrawImage(mask.Image(), int(x), int(y))
 }

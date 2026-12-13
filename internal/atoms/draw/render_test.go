@@ -70,3 +70,20 @@ func TestLiveReportLeavesDefaultChartDimensionsIntact(t *testing.T) {
 		t.Fatalf("report modified global chart defaults: got %+v, want %+v", got, want)
 	}
 }
+
+func TestCircleAvatarFillsMaskForBothOrientations(t *testing.T) {
+	for _, size := range []image.Point{{100, 20}, {20, 100}} {
+		c := NewCanvas(60, 60, nil)
+		src := image.NewRGBA(image.Rectangle{Max: size})
+		imagedraw.Draw(src, src.Bounds(), image.White, image.Point{}, imagedraw.Src)
+		c.DrawCircleImageSimple(src, 0, 0, 60)
+		for _, pt := range []image.Point{{30, 6}, {30, 54}, {6, 30}, {54, 30}} {
+			if _, _, _, a := c.Image().At(pt.X, pt.Y).RGBA(); a == 0 {
+				t.Errorf("avatar %v left a hole at %v", size, pt)
+			}
+		}
+		if _, _, _, a := c.Image().At(1, 1).RGBA(); a != 0 {
+			t.Errorf("avatar %v leaked outside the circle", size)
+		}
+	}
+}
