@@ -21,7 +21,7 @@
 
 BiliBeacon 是由 `GEMILUXVII` 开发的 Bilibili 直播/动态监控与推送工具，使用 Go 编写，目标是提供稳定、高效的直播弹幕监听、动态检测、图像化推送与报告生成功能。
 
-本项目适用于需要在群组或私聊中自动发布主播开播/下播、直播报告与最新动态的场景，支持 OneBot/HTTP 推送等多种推送适配器。
+本项目适用于需要在群组或私聊中自动发布主播开播/下播、直播报告与最新动态的场景，支持 OneBot、QQ 官方机器人及 Webhook 推送等多种推送适配器。
 
 > **注意：** 本项目在更改模块路径或发布新版本时会更新导入路径，请参考发行说明迁移。
 
@@ -31,7 +31,7 @@ BiliBeacon 是由 `GEMILUXVII` 开发的 Bilibili 直播/动态监控与推送�
 - 自动重连与断线恢复（可配置退避策略）
 - 动态检测并去重推送（可持久化最近动态 ID）
 - 精美图文卡片：开播卡片、直播报告（词云、排行）
-- 多种推送适配器（OneBot、Webhook 等）
+- 多种推送适配器（OneBot、QQ 官方机器人、Webhook）
 - 可扩展存储（SQLite/Redis）用于缓存与锁
 
 ## 项目结构
@@ -45,7 +45,7 @@ BiliBeacon/
 │   ├── danmaku/        # 弹幕协议、连接与重连逻辑
 │   ├── draw/           # 图片绘制与卡片生成
 │   ├── monitor/        # 管理器、事件处理
-│   ├── pusher/         # 推送适配器（OneBot/Webhook）
+│   ├── pusher/         # 推送适配器（OneBot/QQ 官方机器人/Webhook）
 │   ├── storage/        # 持久化实现（SQLite/Valkey）
 │   └── config/         # 配置加载与校验
 ├── assets/             # 字体与图片资源
@@ -78,6 +78,53 @@ vim configs/config.yaml
 
 主要配置项示例见 `configs/config.example.yaml`：账号 Cookie、推送目标、存储类型、图像配置等。
 
+### 使用 QQ 官方机器人推送到群
+
+在 [QQ 开放平台](https://q.qq.com/) 创建机器人，获取 AppID 和 AppSecret，将机器人加入目标群，并确认该群允许机器人主动发言。群推送使用 [QQ OpenAPI](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html)，无需运行 OneBot。每个实例通过 `push.type` 选择一种推送方式。
+
+1. 在 `configs/config.yaml` 中配置 `push`。推荐通过运行进程的环境变量 `BILIBEACON_QQ_APP_ID` 和 `BILIBEACON_QQ_APP_SECRET` 提供凭证。对应字段留空时才读取环境变量。不要提交真实密钥。
+
+   ```yaml
+   push:
+     type: qqofficial
+     qqofficial:
+       app_id: ""
+       app_secret: ""
+   ```
+
+2. 获取目标群的 `group_openid`。已有同一 AppID 的 [群 @ 事件](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_at_message_create.html) 时，可直接取事件中的 `d.group_openid`。也可以在项目根目录运行下面的命令，在终端提示连接成功后，去目标群 @机器人 并输入 `群ID`。
+
+   ```bash
+   ./bilibeacon -qq-group-id
+   ```
+
+   该命令只需 QQ 凭证，使用 [QQ WebSocket 网关](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/event-emit/websocket.html) 接收群 @ 事件。收到第一条匹配消息后打印群 OpenID 并退出，最多等待 3 分钟。它不会发消息、写配置或启动 B 站监控。若机器人使用其他事件接收方式，可以直接从已有事件取值。
+
+3. 更新 `subscriptions` 中每个推送目标。QQ 官方适配器仅支持群聊，请删除数字 `id`，填入同一机器人获取的 `group_openid`。更换 AppID 后需重新获取。HTTP 接口 `/api/room/add` 的 `targets` 使用相同字段。
+
+   ```yaml
+   subscriptions:
+     - uid: 487550002
+       name: "某主播"
+       targets:
+         - type: group
+           group_openid: "替换为终端输出的群 OpenID"
+       features:
+         live_start: true
+         live_end: true
+         live_report: true
+         dynamic: true
+         at_all: false
+   ```
+
+4. 填好 B 站账号配置，正常启动服务。日常推送通过 HTTPS 主动发送，不需要持续运行 `-qq-group-id`。使用仓库中的 Docker Compose 时，凭证可由宿主机环境传入，配置文件通过 `./configs` 挂载。Compose 默认引用已有的 `bot-net` 外部网络，仅使用 QQ 官方接口时可以移除 Compose 中两处 `bot-net` 引用。
+
+**使用提示**
+
+- 卡片直接[上传到 QQ](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_files.post.html)，不需要公网图床。超过直传限制时自动转为 JPEG 并按需缩小。如果平台明确拒绝哔哩哔哩链接或图文组合，会尝试只发图片。纯文本通知中的链接被拒时，改用房间号或动态 ID。
+- `at_all: true` 时先发送开播图片，再单独发送 @全体 文本。按 [QQ 官方变更记录](https://bot.q.qq.com/wiki/develop/api-v2/changelog.html)，机器人需要群管理员权限，每群每天限一次。建议默认关闭。
+- 如果发送失败，优先检查日志中的业务错误码和 `trace_id`。`40034105` 表示无主动推送权限，`40034101` 表示机器人不在群内，`40034100` 表示达到[平台频控或配额](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)。请核对机器人、群授权及目标 ID。
+
 ### 运行
 
 ```bash
@@ -95,8 +142,8 @@ vim configs/config.yaml
 
 详细配置项请参考 `configs/config.example.yaml`，核心部分：
 
-- `account`：B 站账号相关 Cookie（用于部分需要身份的接口，可直接填三项或提供 `cookie_file` 读取 Netscape 导出，如 cookiesl.txt）
-- `push`：推送适配器与目标配置（OneBot / Webhook）
+- `account`：B 站账号相关 Cookie（用于部分需要身份的接口，可直接填四项或提供 `cookie_file` 读取 Netscape 导出，如 cookiesl.txt）
+- `push`：推送适配器与目标配置（OneBot / QQ 官方机器人 / Webhook）
 - `storage`：SQLite 或 Valkey/Redis，用于持久化与锁
 - `check`：动态检测与轮询间隔配置
 - `image`：绘图宽度、字体与词云配置
