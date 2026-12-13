@@ -58,12 +58,11 @@ type CheckConfig struct {
 
 // PushConfig 推送配置
 type PushConfig struct {
-	// 推送类型: onebot, webhook
-	Type string `yaml:"type"`
-	// OneBot 配置
-	OneBot OneBotConfig `yaml:"onebot"`
-	// Webhook 配置
-	Webhook WebhookConfig `yaml:"webhook"`
+	// 推送类型: onebot, qqofficial, webhook
+	Type       string           `yaml:"type"`
+	OneBot     OneBotConfig     `yaml:"onebot"`
+	QQOfficial QQOfficialConfig `yaml:"qqofficial"`
+	Webhook    WebhookConfig    `yaml:"webhook"`
 }
 
 // OneBotConfig OneBot 协议配置
@@ -227,12 +226,31 @@ func (c *Config) Validate() error {
 		if c.Push.OneBot.HTTPEndpoint == "" {
 			errs = append(errs, "push.onebot.http_endpoint 不能为空")
 		}
+	case "qqofficial":
+		if err := c.Push.QQOfficial.Validate(); err != nil {
+			errs = append(errs, err.Error())
+		}
 	case "webhook":
 		if c.Push.Webhook.URL == "" {
 			errs = append(errs, "push.webhook.url 不能为空")
 		}
 	default:
-		errs = append(errs, "push.type 必须是 onebot 或 webhook")
+		errs = append(errs, "push.type 必须是 onebot、qqofficial 或 webhook")
+	}
+
+	for i, sub := range c.Subscriptions {
+		if c.Push.Type == "qqofficial" {
+			if err := c.Push.ValidateTargets(sub.Targets); err != nil {
+				errs = append(errs, fmt.Sprintf("subscriptions[%d]: %v", i, err))
+			}
+		} else {
+			for _, t := range sub.Targets {
+				if t.GroupOpenID != "" {
+					errs = append(errs, fmt.Sprintf("subscriptions[%d]: group_openid 需要将 push.type 设置为 qqofficial", i))
+					break
+				}
+			}
+		}
 	}
 
 	if c.Server.Enable && c.Server.Port <= 0 {

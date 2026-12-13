@@ -5,7 +5,8 @@ account:
   sessdata: "your_sessdata_here"
   bili_jct: "your_bili_jct_here"
   buvid3: "your_buvid3_here"
-  # 可选：指向 Netscape 格式的 Cookie 文件（如 cookiesl.txt），可自动填充上面三项
+  buvid4: "your_buvid4_here"
+  # 可选：指向 Netscape 格式的 Cookie 文件（如 cookiesl.txt），可自动填充上面四项
   cookie_file: ""
 
 # 检测配置
@@ -19,7 +20,7 @@ check:
 
 # 推送配置
 push:
-  # 推送类型: onebot, webhook
+  # 推送类型: onebot, qqofficial, webhook
   type: "onebot"
 
   # OneBot v11 协议配置 (支持 go-cqhttp, Lagrange.OneBot 等)
@@ -27,6 +28,12 @@ push:
     http_endpoint: "http://127.0.0.1:5700"
     ws_endpoint: "" # 可选，用于接收事件
     access_token: ""
+
+  # QQ 官方机器人。启用时将上方 type 改为 qqofficial，并替换所有 targets。
+  # 留空时分别读取 BILIBEACON_QQ_APP_ID 和 BILIBEACON_QQ_APP_SECRET。
+  qqofficial:
+    app_id: ""
+    app_secret: ""
 
   # Webhook 配置 (备选)
   webhook:
@@ -73,7 +80,10 @@ subscriptions:
     name: "某主播"
     targets:
       - type: "group"
+        # OneBot 使用数字群号。QQ 官方机器人请删除 id，改用下面的 group_openid。
         id: 123456789
+        # 运行 bilibeacon -qq-group-id 获取同一 AppID 对应的群标识。
+        # group_openid: "替换为机器人收到的群 OpenID"
     features:
       live_start: true
       live_end: true

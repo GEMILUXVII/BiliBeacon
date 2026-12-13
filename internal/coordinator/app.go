@@ -166,6 +166,8 @@ func (a *App) createPusher() pusher.Pusher {
 	switch a.cfg.Push.Type {
 	case "onebot":
 		return pusher.NewOneBotPusher(a.cfg.Push.OneBot.HTTPEndpoint, a.cfg.Push.OneBot.AccessToken)
+	case "qqofficial":
+		return pusher.NewQQOfficialPusher(a.cfg.Push.QQOfficial.Credentials())
 	case "webhook":
 		return pusher.NewWebhookPusher(a.cfg.Push.Webhook.URL, a.cfg.Push.Webhook.Secret, a.cfg.Push.Webhook.Headers)
 	default:
