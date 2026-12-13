@@ -62,7 +62,7 @@ func (s *DynamicScheduler) dynamicNotification(dynamic *api.DynamicItem) func(pu
 	}
 
 	link := "https://t.bilibili.com/" + dynamic.IDStr
-	imgBytes, err := draw.DrawDynamicCard(cardData, nil)
+	imgBytes, err := draw.DrawDynamicCard(cardData, draw.NewCardTheme(s.cfg.Image.Width, s.cfg.Image.ThemeColor))
 	if err != nil {
 		log.Printf("绘制动态卡片失败: %v", err)
 		text := cardData.Name + " 发布了" + cardData.DynamicType + "\n"

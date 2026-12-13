@@ -2,14 +2,17 @@ package draw
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"os"
 
 	"github.com/GEMILUXVII/BiliBeacon/assets"
 	"github.com/fogleman/gg"
 	"github.com/golang/freetype/truetype"
+	"golang.org/x/image/draw"
 	"golang.org/x/image/font"
 )
 
@@ -125,4 +128,20 @@ func (c *Canvas) EncodePNG() ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// 通知和报告使用同一套版式，按推送配置等比输出，避免更改字号和换行位置。
+func (c *Canvas) encodeCard() ([]byte, error) {
+	w := c.theme.OutputWidth
+	if w <= 0 || w == c.width {
+		return c.EncodePNG()
+	}
+	h := math.Round(float64(c.height) * float64(w) / float64(c.width))
+	// 防止配置笔误让一次缩放分配数百 MB 内存。
+	if h*float64(w) > 64<<20 {
+		return nil, fmt.Errorf("图片输出尺寸过大: %d × %.0f", w, h)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, max(1, int(h))))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), c.Image(), c.Image().Bounds(), draw.Src, nil)
+	return encodePNG(dst)
 }

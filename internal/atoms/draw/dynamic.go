@@ -62,7 +62,7 @@ func DrawDynamicCard(data *DynamicCardData, theme *Theme) ([]byte, error) {
 		c.DrawRoundedRect(margin, y, w, quoted.height+2*inset, theme.BorderRadius, true)
 		quoted.draw(c, margin+inset, y+inset)
 	}
-	return c.EncodePNG()
+	return c.encodeCard()
 }
 
 type postLayout struct {

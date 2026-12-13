@@ -51,7 +51,7 @@ func (m *Manager) sendLiveStartNotification(monitor *RoomMonitor, event *danmaku
 		cardData.FaceURL = userInfo.Face
 	}
 
-	imgBytes, err := draw.DrawLiveStartCard(cardData, nil)
+	imgBytes, err := draw.DrawLiveStartCard(cardData, draw.NewCardTheme(m.cfg.Image.Width, m.cfg.Image.ThemeColor))
 	if err != nil {
 		log.Printf("绘制开播卡片失败: %v", err)
 		m.sendLiveStartText(monitor, title)
@@ -152,7 +152,7 @@ func (m *Manager) sendLiveReport(monitor *RoomMonitor, title string, stats *Live
 		reportData.SCDiagram = convertToTimeSeriesData(stats.SCTimes, stats.StartTime, stats.EndTime)
 	}
 
-	imgBytes, err := draw.DrawLiveReport(reportData, nil)
+	imgBytes, err := draw.DrawLiveReport(reportData, draw.NewCardTheme(m.cfg.Image.Width, m.cfg.Image.ThemeColor))
 	if err != nil {
 		log.Printf("绘制直播报告失败: %v, 使用文本回退", err)
 		m.sendLiveReportText(monitor, stats, hours, minutes)

@@ -3,10 +3,12 @@ package draw
 import (
 	"image/color"
 	"math"
+	"strings"
 )
 
 // Theme 主题配置
 type Theme struct {
+	OutputWidth        int
 	AccentColor        color.Color
 	PrimaryColors      []color.Color
 	BackgroundColor    color.Color
@@ -21,7 +23,7 @@ type Theme struct {
 
 // DefaultTheme 默认主题
 var DefaultTheme = &Theme{
-
+	OutputWidth:        1000,
 	AccentColor:        hexColor("#24746D"),
 	PrimaryColors:      []color.Color{hexColor("#183D40")},
 	BackgroundColor:    hexColor("#F1F5F4"),
@@ -32,6 +34,29 @@ var DefaultTheme = &Theme{
 	BorderRadius:       12,
 	CardPadding:        30,
 	CardMargin:         44,
+}
+
+// NewCardTheme 为当前推送创建独立主题。未指定配色或格式错误时沿用默认值。
+func NewCardTheme(width int, colors string) *Theme {
+	theme := *DefaultTheme
+	theme.PrimaryColors = append([]color.Color(nil), DefaultTheme.PrimaryColors...)
+	if width > 0 {
+		theme.OutputWidth = width
+	}
+	if colors == "" {
+		return &theme
+	}
+	var palette []color.Color
+	for part := range strings.SplitSeq(colors, ";") {
+		col, ok := parseHexColor(part)
+		if !ok {
+			return &theme
+		}
+		palette = append(palette, headerInk(col))
+	}
+	theme.PrimaryColors = palette
+	theme.AccentColor = palette[0]
+	return &theme
 }
 
 // 浅色主题保留色相、降低亮度，确保白色标题和浅底上的强调文字可读。

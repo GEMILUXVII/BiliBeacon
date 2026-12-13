@@ -147,7 +147,7 @@ func DrawLiveReport(data *LiveReportData, theme *Theme) ([]byte, error) {
 		c.ctx.DrawString(label, width-pad-c.MeasureStringWidth(label), y+56)
 		y += chartH
 	}
-	return c.EncodePNG()
+	return c.encodeCard()
 }
 
 func drawReportHeader(c *Canvas, data *LiveReportData, height float64) {

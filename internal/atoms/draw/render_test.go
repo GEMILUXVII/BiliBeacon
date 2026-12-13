@@ -230,3 +230,53 @@ func TestWordCloudSelectsMostFrequentWithoutMutatingInput(t *testing.T) {
 		t.Error("word limit should keep the highest weight without reordering the input")
 	}
 }
+
+func TestCardThemeAdaptsLightColorsWithoutChangingDefaults(t *testing.T) {
+	first := DefaultTheme.PrimaryColors[0]
+	theme := NewCardTheme(640, "#fff; #243960")
+	if len(theme.PrimaryColors) != 2 || theme.PrimaryColors[1] != hexColor("#243960") || theme.AccentColor != theme.PrimaryColors[0] {
+		t.Fatalf("unexpected custom palette: %v", theme.PrimaryColors)
+	}
+	r, g, b, _ := theme.PrimaryColors[0].RGBA()
+	if max(r, g, b) > 0x7fff {
+		t.Errorf("light header still competes with white text: %v", theme.PrimaryColors[0])
+	}
+	bad := NewCardTheme(0, "#abc;broken")
+	if bad.PrimaryColors[0] != first || bad.OutputWidth != DefaultTheme.OutputWidth {
+		t.Error("malformed palette or missing width did not fall back to defaults")
+	}
+	bad.PrimaryColors[0] = color.Black
+	if DefaultTheme.PrimaryColors[0] != first {
+		t.Error("modifying a card theme changed the default palette")
+	}
+}
+
+func TestConfiguredCardWidthPreservesAspectRatio(t *testing.T) {
+	for name, render := range map[string]func(*Theme) ([]byte, error){
+		"live":   func(theme *Theme) ([]byte, error) { return DrawLiveStartCard(&LiveCardData{Title: "开播"}, theme) },
+		"report": func(theme *Theme) ([]byte, error) { return DrawLiveReport(&LiveReportData{}, theme) },
+		"dynamic": func(theme *Theme) ([]byte, error) {
+			return DrawDynamicCard(&DynamicCardData{Content: "图文消息", Official: -1}, theme)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dimensions := func(theme *Theme) image.Config {
+				t.Helper()
+				b, err := render(theme)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg, err := png.DecodeConfig(bytes.NewReader(b))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return cfg
+			}
+			full := dimensions(nil)
+			half := dimensions(NewCardTheme(500, "#fef;#abc"))
+			if full.Width != 1000 || half.Width != 500 || half.Height != (full.Height+1)/2 {
+				t.Errorf("invalid scaling: %dx%d -> %dx%d", full.Width, full.Height, half.Width, half.Height)
+			}
+		})
+	}
+}

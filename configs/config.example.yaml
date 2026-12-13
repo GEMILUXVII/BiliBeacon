@@ -38,9 +38,9 @@ push:
 image:
   # 图片宽度 (像素)
   width: 1000
-  # 默认主题色 (HEX 格式，支持渐变色用分号分隔)
-  theme_color: "#d3edfa"
-  # 字体路径 (留空使用内置字体)
+  # 留空使用默认配色。可填 HEX 颜色，页眉渐变示例 "#183D40;#275256"。浅色会自动压暗以便阅读。
+  theme_color: ""
+  # 词云字体路径 (留空使用内置字体)
   font_path: ""
   # 是否启用词云
   enable_wordcloud: true

@@ -108,7 +108,7 @@ func TestForwardNotificationRendersOriginalArticle(t *testing.T) {
 		t.Fatal("original article title was dropped")
 	}
 	push := &recordingPusher{}
-	s := NewDynamicScheduler(&config.Config{}, nil, push, nil)
+	s := NewDynamicScheduler(&config.Config{Image: config.ImageConfig{Width: 640}}, nil, push, nil)
 	target := pusher.Target{Type: "group", ID: 1}
 	cardHeight := func() int {
 		if err := s.dynamicNotification(&item)(target); err != nil {
@@ -117,6 +117,9 @@ func TestForwardNotificationRendersOriginalArticle(t *testing.T) {
 		cfg, err := png.DecodeConfig(bytes.NewReader(push.lastImage))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if cfg.Width != 640 {
+			t.Fatalf("dynamic image width = %d, want 640", cfg.Width)
 		}
 		return cfg.Height
 	}

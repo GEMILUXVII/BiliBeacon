@@ -1,47 +1,31 @@
 package draw
 
 import (
+	"encoding/hex"
 	"image/color"
 	"strings"
 )
 
-// hexColor 解析 HEX 颜色
-func hexColor(hex string) color.Color {
-	hex = strings.TrimPrefix(hex, "#")
-	if len(hex) == 3 {
-		hex = string([]byte{hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]})
+func parseHexColor(value string) (color.RGBA, bool) {
+	value = strings.TrimPrefix(strings.TrimSpace(value), "#")
+	if len(value) == 3 {
+		value = string([]byte{value[0], value[0], value[1], value[1], value[2], value[2]})
 	}
-	if len(hex) != 6 {
-		return color.Black
+	if len(value) != 6 {
+		return color.RGBA{}, false
 	}
+	rgb, err := hex.DecodeString(value)
+	if err != nil {
+		return color.RGBA{}, false
+	}
+	return color.RGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}, true
+}
 
-	var r, g, b uint8
-	for i, c := range []byte{hex[0], hex[1], hex[2], hex[3], hex[4], hex[5]} {
-		var v uint8
-		if c >= '0' && c <= '9' {
-			v = c - '0'
-		} else if c >= 'a' && c <= 'f' {
-			v = c - 'a' + 10
-		} else if c >= 'A' && c <= 'F' {
-			v = c - 'A' + 10
-		}
-		switch i {
-		case 0:
-			r = v << 4
-		case 1:
-			r |= v
-		case 2:
-			g = v << 4
-		case 3:
-			g |= v
-		case 4:
-			b = v << 4
-		case 5:
-			b |= v
-		}
+func hexColor(value string) color.Color {
+	if col, ok := parseHexColor(value); ok {
+		return col
 	}
-
-	return color.RGBA{r, g, b, 255}
+	return color.Black
 }
 
 // hexColorWithAlpha 解析 HEX 颜色并设置透明度

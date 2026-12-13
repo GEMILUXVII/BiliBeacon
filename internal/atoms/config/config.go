@@ -361,9 +361,6 @@ func setDefaults(cfg *Config) {
 	if cfg.Image.Width <= 0 {
 		cfg.Image.Width = 1000
 	}
-	if cfg.Image.ThemeColor == "" {
-		cfg.Image.ThemeColor = "#d3edfa"
-	}
 	if cfg.Storage.Type == "" {
 		cfg.Storage.Type = "sqlite"
 	}

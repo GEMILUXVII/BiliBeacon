@@ -167,7 +167,7 @@ func drawLiveCard(data *LiveCardData, duration *time.Duration, theme *Theme) ([]
 		c.useFont(assets.FontBold, 26)
 		c.DrawText(room, width-pad-c.MeasureStringWidth(room), mid+26)
 	}
-	return c.EncodePNG()
+	return c.encodeCard()
 }
 
 func formatLiveDuration(d time.Duration) string {
