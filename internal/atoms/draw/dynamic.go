@@ -953,12 +953,6 @@ func drawReportRank(canvas *Canvas, x, y, width, height float64, title string, i
 	}
 }
 
-// MeasureStringWidth helper if needed, or use existing MeasureString
-func (c *Canvas) MeasureStringWidth(s string) float64 {
-	w, _ := c.MeasureString(s)
-	return w
-}
-
 // sumGuards 计算大航海总数
 func sumGuards(guards map[int]int) int {
 	total := 0

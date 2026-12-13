@@ -13,6 +13,11 @@ import (
 	"golang.org/x/image/font"
 )
 
+type fontKey struct {
+	font *truetype.Font
+	size float64
+}
+
 // Canvas 画布
 type Canvas struct {
 	ctx       *gg.Context
@@ -20,7 +25,7 @@ type Canvas struct {
 	height    int
 	theme     *Theme
 	font      *truetype.Font
-	fontFaces map[float64]font.Face
+	fontFaces map[fontKey]font.Face
 }
 
 // NewCanvas 创建画布
@@ -36,7 +41,7 @@ func NewCanvas(width, height int, theme *Theme) *Canvas {
 		width:     width,
 		height:    height,
 		theme:     theme,
-		fontFaces: make(map[float64]font.Face),
+		fontFaces: make(map[fontKey]font.Face),
 	}
 }
 
@@ -74,13 +79,14 @@ func (c *Canvas) SetFontSize(size float64) {
 		return
 	}
 
-	if face, ok := c.fontFaces[size]; ok {
+	key := fontKey{c.font, size}
+	if face, ok := c.fontFaces[key]; ok {
 		c.ctx.SetFontFace(face)
 		return
 	}
 
 	face := truetype.NewFace(c.font, &truetype.Options{Size: size})
-	c.fontFaces[size] = face
+	c.fontFaces[key] = face
 	c.ctx.SetFontFace(face)
 }
 
@@ -91,7 +97,6 @@ func (c *Canvas) LoadEmbeddedFontToCanvas(name string) error {
 		return err
 	}
 	c.font = f
-	c.fontFaces = make(map[float64]font.Face)
 	return nil
 }
 

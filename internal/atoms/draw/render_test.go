@@ -5,7 +5,11 @@ import (
 	"image/color"
 	imagedraw "image/draw"
 	"slices"
+	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/GEMILUXVII/BiliBeacon/assets"
 )
 
 func TestImageClippingStaysInsideEachTile(t *testing.T) {
@@ -42,10 +46,12 @@ func TestImageClippingStaysInsideEachTile(t *testing.T) {
 	}
 }
 
-func TestWrapTextPreservesShortParagraphs(t *testing.T) {
+func TestWrapLinesPreservesShortParagraphs(t *testing.T) {
+	canvas := NewCanvas(1, 1, nil)
+	canvas.useFont(assets.FontNormal, 28)
 	want := []string{"第一行", "", "第三行"}
-	if got := wrapText("第一行\r\n\n第三行", 20); !slices.Equal(got, want) {
-		t.Fatalf("wrapText = %q, want %q", got, want)
+	if got := canvas.wrapLines("第一行\r\n\n第三行", 500, 3); !slices.Equal(got, want) {
+		t.Fatalf("wrapLines = %q, want %q", got, want)
 	}
 }
 
@@ -68,6 +74,34 @@ func TestLiveReportLeavesDefaultChartDimensionsIntact(t *testing.T) {
 	}
 	if got := *DefaultChartConfig; got != want {
 		t.Fatalf("report modified global chart defaults: got %+v, want %+v", got, want)
+	}
+}
+
+func TestWrapLinesKeepsWordsAndPunctuationTogether(t *testing.T) {
+	c := NewCanvas(1, 1, nil)
+	c.useFont(assets.FontNormal, 28)
+	for _, tt := range []struct {
+		text, fits string
+		want       []string
+	}{
+		{"小夜曲 Markéta", "小夜曲 Mar", []string{"小夜曲", "Markéta"}},
+		{"欢迎大家，晚上好", "欢迎大家", []string{"欢迎大", "家，晚上", "好"}},
+		{"直播间", "直播间", []string{"直播间"}},
+	} {
+		got := c.wrapLines(tt.text, c.MeasureStringWidth(tt.fits), 3)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("wrapLines(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+	width := c.MeasureStringWidth("混排中文")
+	lines := c.wrapLines("混排中文中文\xff英文abcdefghij", width, 2)
+	if len(lines) != 2 || !strings.HasSuffix(lines[1], "…") {
+		t.Fatalf("expected two lines with ellipsis, got %q", lines)
+	}
+	for _, line := range lines {
+		if !utf8.ValidString(line) || c.MeasureStringWidth(line) > width {
+			t.Errorf("invalid or overflowing line %q", line)
+		}
 	}
 }
 

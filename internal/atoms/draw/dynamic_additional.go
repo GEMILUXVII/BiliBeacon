@@ -75,7 +75,7 @@ func drawAdditionalReserve(canvas *Canvas, info *AdditionalCard, theme *Theme, x
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(12)
 		canvas.ctx.SetColor(hexColor("#00AEEC"))
-		canvas.ctx.DrawString(info.HeadText, x+padding, y+16)
+		canvas.ctx.DrawString(canvas.fitText(info.HeadText, maxWidth-2*padding), x+padding, y+16)
 	}
 
 	// 标题
@@ -87,18 +87,14 @@ func drawAdditionalReserve(canvas *Canvas, info *AdditionalCard, theme *Theme, x
 	if info.HeadText != "" {
 		titleY = y + 32
 	}
-	titleLines := wrapText(info.Title, 35)
-	if len(titleLines) > 1 {
-		titleLines = titleLines[:1]
-	}
-	canvas.ctx.DrawString(titleLines[0], x+padding, titleY)
+	canvas.ctx.DrawString(canvas.fitText(info.Title, maxWidth-2*padding-80), x+padding, titleY)
 
 	// 描述
 	if info.Desc1 != "" {
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(11)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		canvas.ctx.DrawString(info.Desc1, x+padding, titleY+18)
+		canvas.ctx.DrawString(canvas.fitText(info.Desc1, maxWidth-2*padding-80), x+padding, titleY+18)
 	}
 
 	// 按钮
@@ -130,14 +126,14 @@ func drawAdditionalVote(canvas *Canvas, info *AdditionalCard, theme *Theme, x, y
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(14)
 	canvas.ctx.SetColor(theme.TextColor)
-	canvas.ctx.DrawString(info.Title, textX, y+28)
+	canvas.ctx.DrawString(canvas.fitText(info.Title, x+maxWidth-textX-80), textX, y+28)
 
 	// 描述
 	if info.Desc1 != "" {
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(11)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		canvas.ctx.DrawString(info.Desc1, textX, y+46)
+		canvas.ctx.DrawString(canvas.fitText(info.Desc1, x+maxWidth-textX-80), textX, y+46)
 	}
 
 	// 按钮
@@ -174,18 +170,14 @@ func drawAdditionalGoods(canvas *Canvas, info *AdditionalCard, theme *Theme, x, 
 	canvas.SetFontSize(13)
 	canvas.ctx.SetColor(theme.TextColor)
 
-	titleLines := wrapText(info.Title, 20)
-	if len(titleLines) > 1 {
-		titleLines = titleLines[:1]
-	}
-	canvas.ctx.DrawString(titleLines[0], textX, y+26)
+	canvas.ctx.DrawString(canvas.fitText(info.Title, maxWidth-coverSize-2*padding-86), textX, y+26)
 
 	// 价格/描述
 	if info.Desc1 != "" {
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(12)
 		canvas.ctx.SetColor(hexColor("#FF6D00"))
-		canvas.ctx.DrawString(info.Desc1, textX, y+46)
+		canvas.ctx.DrawString(canvas.fitText(info.Desc1, x+maxWidth-textX-80), textX, y+46)
 	}
 
 	// 购买按钮
@@ -221,10 +213,7 @@ func drawAdditionalUGC(canvas *Canvas, info *AdditionalCard, theme *Theme, x, y,
 	canvas.SetFontSize(13)
 	canvas.ctx.SetColor(theme.TextColor)
 
-	titleLines := wrapText(info.Title, 22)
-	if len(titleLines) > 2 {
-		titleLines = titleLines[:2]
-	}
+	titleLines := canvas.wrapLines(info.Title, x+maxWidth-padding-textX, 2)
 	textY := y + 20
 	for _, line := range titleLines {
 		canvas.ctx.DrawString(line, textX, textY)
@@ -250,7 +239,7 @@ func drawAdditionalCommon(canvas *Canvas, info *AdditionalCard, theme *Theme, x,
 		_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 		canvas.SetFontSize(11)
 		canvas.ctx.SetColor(theme.SecondaryTextColor)
-		canvas.ctx.DrawString(info.HeadText, x+padding, y+18)
+		canvas.ctx.DrawString(canvas.fitText(info.HeadText, maxWidth-2*padding), x+padding, y+18)
 	}
 
 	// 标题
@@ -263,11 +252,7 @@ func drawAdditionalCommon(canvas *Canvas, info *AdditionalCard, theme *Theme, x,
 		titleY = y + 34
 	}
 
-	titleLines := wrapText(info.Title, 40)
-	if len(titleLines) > 1 {
-		titleLines = titleLines[:1]
-	}
-	canvas.ctx.DrawString(titleLines[0], x+padding, titleY)
+	canvas.ctx.DrawString(canvas.fitText(info.Title, maxWidth-2*padding), x+padding, titleY)
 
 	return cardH + 8, nil
 }
@@ -297,7 +282,7 @@ func drawAdditionalLottery(canvas *Canvas, info *AdditionalCard, theme *Theme, x
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontBold)
 	canvas.SetFontSize(13)
 	canvas.ctx.SetColor(hexColor("#7B1FA2"))
-	canvas.ctx.DrawString(info.Title, x+padding+28, y+cardH/2+4)
+	canvas.ctx.DrawString(canvas.fitText(info.Title, maxWidth-padding-28-95), x+padding+28, y+cardH/2+4)
 
 	// 按钮
 	drawLotteryButton(canvas, "参与抽奖", x+maxWidth-85, y+(cardH-26)/2)
@@ -322,7 +307,7 @@ func drawAdditionalButton(canvas *Canvas, text string, x, y float64) {
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(12)
 	canvas.ctx.SetColor(color.White)
-	canvas.ctx.DrawStringAnchored(text, x+btnW/2, y+btnH/2, 0.5, 0.35)
+	canvas.ctx.DrawStringAnchored(canvas.fitText(text, btnW-8), x+btnW/2, y+btnH/2, 0.5, 0.35)
 }
 
 // drawLotteryButton 绘制抽奖按钮 (紫色)
@@ -340,5 +325,5 @@ func drawLotteryButton(canvas *Canvas, text string, x, y float64) {
 	_ = canvas.LoadEmbeddedFontToCanvas(assets.FontNormal)
 	canvas.SetFontSize(12)
 	canvas.ctx.SetColor(color.White)
-	canvas.ctx.DrawStringAnchored(text, x+btnW/2, y+btnH/2, 0.5, 0.35)
+	canvas.ctx.DrawStringAnchored(canvas.fitText(text, btnW-8), x+btnW/2, y+btnH/2, 0.5, 0.35)
 }
