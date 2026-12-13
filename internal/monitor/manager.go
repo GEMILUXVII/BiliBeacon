@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
-	"strings"
 	"sync"
 	"time"
 
@@ -17,28 +16,24 @@ import (
 
 // Manager 监控管理器
 type Manager struct {
-	cfg          *config.Config
-	apiClient    *api.Client
-	pusher       pusher.Pusher
-	rooms        map[int64]*RoomMonitor
-	mu           sync.RWMutex
-	stopCh       chan struct{}
-	running      bool
-	currentUID   int64
-	buvid        string
-	cookieHeader string
+	cfg        *config.Config
+	apiClient  *api.Client
+	pusher     pusher.Pusher
+	rooms      map[int64]*RoomMonitor
+	mu         sync.RWMutex
+	stopCh     chan struct{}
+	running    bool
+	currentUID int64
 }
 
 // NewManager 创建监控管理器
 func NewManager(cfg *config.Config, apiClient *api.Client, p pusher.Pusher) *Manager {
 	return &Manager{
-		cfg:          cfg,
-		apiClient:    apiClient,
-		pusher:       p,
-		rooms:        make(map[int64]*RoomMonitor),
-		stopCh:       make(chan struct{}),
-		buvid:        cfg.Account.Buvid3,
-		cookieHeader: buildCookieHeader(cfg.Account),
+		cfg:       cfg,
+		apiClient: apiClient,
+		pusher:    p,
+		rooms:     make(map[int64]*RoomMonitor),
+		stopCh:    make(chan struct{}),
 	}
 }
 
@@ -190,7 +185,7 @@ func (m *Manager) startRoomMonitor(monitor *RoomMonitor) {
 			continue
 		}
 
-		conn := danmaku.NewReconnectingConnection(roomID, token, wsHost, m.currentUID, m.buvid, m.cookieHeader, nil)
+		conn := danmaku.NewReconnectingConnection(roomID, token, wsHost, m.currentUID, m.apiClient.DanmakuCredentials, nil)
 		conn.SetRefreshFunc(refreshConn)
 
 		conn.On(danmaku.EventDanmaku, func(event interface{}) {
@@ -314,26 +309,6 @@ func defaultFeatureConfig() config.FeatureConfig {
 		Dynamic:    true,
 		AtAll:      false,
 	}
-}
-
-func buildCookieHeader(acc config.AccountConfig) string {
-	var parts []string
-	if acc.SESSDATA != "" {
-		parts = append(parts, "SESSDATA="+acc.SESSDATA)
-	}
-	if acc.BiliJct != "" {
-		parts = append(parts, "bili_jct="+acc.BiliJct)
-	}
-	if acc.Buvid3 != "" {
-		parts = append(parts, "buvid3="+acc.Buvid3)
-	}
-	if acc.Buvid4 != "" {
-		parts = append(parts, "buvid4="+acc.Buvid4)
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return strings.Join(parts, "; ")
 }
 
 func jitterDuration(base time.Duration, r *rand.Rand) time.Duration {
