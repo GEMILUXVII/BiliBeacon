@@ -2,12 +2,9 @@ package config
 
 import (
 	"bufio"
-	"crypto/sha256"
 	"fmt"
 	"os"
 	"strings"
-	"sync"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -28,16 +25,13 @@ type Config struct {
 	Server ServerConfig `yaml:"server"`
 	// 订阅列表
 	Subscriptions []Subscription `yaml:"subscriptions"`
-	subMu         sync.RWMutex
-	fileHash      [sha256.Size]byte
 }
 
 // ServerConfig HTTP 服务器配置
 type ServerConfig struct {
 	// 是否启用
 	Enable bool `yaml:"enable"`
-	// Web enables the subscription editor on the API listener.
-	Web  bool   `yaml:"web"`
+	// HTTP API 监听地址
 	Host string `yaml:"host"`
 	// 监听端口
 	Port int `yaml:"port"`
@@ -132,8 +126,6 @@ type Subscription struct {
 	Targets []PushTarget `yaml:"targets"`
 	// 功能开关
 	Features FeatureConfig `yaml:"features"`
-	// DynamicSince prevents a newly enabled subscription from replaying the feed.
-	DynamicSince time.Time `yaml:"-" json:"-"`
 }
 
 // PushTarget 推送目标
@@ -167,7 +159,7 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 
-	cfg := &Config{fileHash: sha256.Sum256(data)}
+	cfg := &Config{}
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, err
 	}
@@ -195,7 +187,7 @@ func LoadWithoutValidation(path string) (*Config, error) {
 		return nil, err
 	}
 
-	cfg := &Config{fileHash: sha256.Sum256(data)}
+	cfg := &Config{}
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, err
 	}

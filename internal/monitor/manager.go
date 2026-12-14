@@ -49,7 +49,7 @@ func (m *Manager) Start() error {
 		m.currentUID = uid
 	}
 	m.running = true
-	for _, sub := range m.cfg.SubscriptionSnapshot() {
+	for _, sub := range m.cfg.Subscriptions {
 		m.upsertLocked(sub)
 	}
 	log.Printf("直播监控已启动，共 %d 个房间", len(m.rooms))
@@ -69,23 +69,6 @@ func (m *Manager) Stop() {
 	m.closing.Wait()
 	if m.pusher != nil {
 		m.pusher.Close()
-	}
-}
-
-// ApplySubscriptions reconciles only configured UIDs. Unrelated transient API
-// rooms remain active and edits to recipients preserve the ongoing live report.
-func (m *Manager) ApplySubscriptions(previous, next []config.Subscription) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	wanted := make(map[int64]bool, len(next))
-	for _, sub := range next {
-		wanted[sub.UID] = true
-		m.upsertLocked(sub)
-	}
-	for _, sub := range previous {
-		if !wanted[sub.UID] {
-			m.removeLocked(sub.UID)
-		}
 	}
 }
 

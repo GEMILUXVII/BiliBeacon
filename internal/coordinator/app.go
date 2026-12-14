@@ -23,7 +23,6 @@ import (
 // It manages the lifecycle of all services and handles graceful shutdown.
 type App struct {
 	cfg         *config.Config
-	configPath  string
 	session     *auth.Manager
 	stopSession context.CancelFunc
 	sessionDone chan struct{}
@@ -61,10 +60,9 @@ func NewApp(configPath string, loginMode bool) (*App, error) {
 	}
 
 	return &App{
-		cfg:        cfg,
-		configPath: configPath,
-		session:    session,
-		startTime:  time.Now(),
+		cfg:       cfg,
+		session:   session,
+		startTime: time.Now(),
 	}, nil
 }
 
@@ -100,7 +98,7 @@ func (a *App) Initialize() error {
 
 	// Create HTTP server (if enabled)
 	if a.cfg.Server.Enable {
-		handlers := NewAPIHandlers(a.cfg, a.liveMgr, a.startTime, a.configPath)
+		handlers := NewAPIHandlers(a.cfg, a.liveMgr, a.startTime)
 		a.server = server.NewServer(a.cfg, handlers)
 	}
 
