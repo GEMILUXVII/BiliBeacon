@@ -8,7 +8,7 @@ import (
 	"github.com/GEMILUXVII/BiliBeacon/internal/server"
 )
 
-const Version = "v0.17.1"
+const Version = "v0.17.2"
 
 // APIHandlers implements server.APIHandlers interface.
 // It acts as an adapter between the HTTP server and the monitor layer.
